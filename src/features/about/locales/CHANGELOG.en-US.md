@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Clarified error messages and completed translations for write errors.
 - Added English App Center metadata and system-language messages for installation, upgrades, removal, and local password resets.
 - Completed language support for shared dialogs, default category labels, RPC address placeholders, sign-in diagnostics, and log timestamps.
 - Localized API errors, task recovery warnings, proxy failures, update checks, and engine status messages while preserving original diagnostic data.
