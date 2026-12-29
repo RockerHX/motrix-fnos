@@ -11,6 +11,7 @@ import {
   getAuthStatus,
   loginAuth,
   logoutAuth,
+  updateSessionDuration as updateSessionDurationRequest,
 } from "../services/authService";
 import type { AuthChannelMessage, AuthPhase, AuthStatus, ChangePasswordRequest } from "../types";
 import { t } from "../../../i18n";
@@ -21,6 +22,7 @@ const ACCESS_TOKEN_STORAGE_KEY = "motrix-fnos:web-access-token";
 export const useAuthStore = defineStore("auth", () => {
   const phase = ref<AuthPhase>("loading");
   const authenticated = ref(false);
+  const sessionDurationSeconds = ref(12 * 60 * 60);
   const accessToken = ref<string | null>(null);
   const localStorageAvailable = ref(true);
   const errorMessage = ref("");
@@ -72,6 +74,13 @@ export const useAuthStore = defineStore("auth", () => {
 
   async function changePassword(payload: ChangePasswordRequest) {
     return submit(() => changeAuthPassword(payload), true);
+  }
+
+  async function updateSessionDuration(value: number) {
+    const status = await updateSessionDurationRequest(value);
+    applyStatus(status);
+    channel?.post({ type: "auth-updated" });
+    return status;
   }
 
   async function handleUnauthorized(expectedToken: string | null = accessToken.value) {
@@ -159,6 +168,7 @@ export const useAuthStore = defineStore("auth", () => {
   function applyStatus(status: AuthStatus) {
     const wasReady = isReady.value;
     authenticated.value = status.authenticated;
+    sessionDurationSeconds.value = status.sessionDurationSeconds;
     errorMessage.value = "";
     if (status.setupRequired) {
       phase.value = "unconfigured";
@@ -227,6 +237,7 @@ export const useAuthStore = defineStore("auth", () => {
   return {
     phase,
     authenticated,
+    sessionDurationSeconds,
     accessToken,
     hasAccessToken,
     getAccessToken,
@@ -239,6 +250,7 @@ export const useAuthStore = defineStore("auth", () => {
     login,
     logout,
     changePassword,
+    updateSessionDuration,
     handleUnauthorized,
     handleUnauthorizedStatus,
     startCoordination,

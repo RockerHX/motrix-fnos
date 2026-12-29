@@ -94,6 +94,62 @@ fn auth_service_supports_setup_password_change_and_reset() {
 }
 
 #[test]
+fn session_duration_is_persisted_validated_and_used_for_new_tokens() {
+    test_runtime().block_on(async {
+        let (service, path) = test_service("session-duration").await;
+        let initialized = service
+            .initialize_password(VALID_PASSWORD)
+            .await
+            .expect("password should initialize");
+        assert_eq!(
+            initialized.session_duration_seconds,
+            DEFAULT_SESSION_DURATION_SECONDS
+        );
+
+        let updated = service
+            .set_session_duration(30 * 24 * 60 * 60)
+            .await
+            .expect("maximum duration should be accepted");
+        assert_eq!(updated.session_duration_seconds, 30 * 24 * 60 * 60);
+        assert_eq!(
+            service
+                .state()
+                .await
+                .expect("state should load")
+                .session_duration_seconds,
+            30 * 24 * 60 * 60
+        );
+        let token = service
+            .issue_admin_token(&updated)
+            .await
+            .expect("token should issue");
+        let claims = service
+            .validate_admin_token(&token, updated.auth_version)
+            .await
+            .expect("token should validate");
+        assert_eq!(claims.exp - claims.iat, 30 * 24 * 60 * 60);
+
+        assert_eq!(
+            service.set_session_duration(7 * 24 * 60 * 60 + 1).await,
+            Err(AuthError::InvalidSessionDuration)
+        );
+        service
+            .reset("reset management password")
+            .await
+            .expect("reset should preserve session duration");
+        assert_eq!(
+            service
+                .state()
+                .await
+                .expect("state should load")
+                .session_duration_seconds,
+            30 * 24 * 60 * 60
+        );
+        cleanup(service, path).await;
+    });
+}
+
+#[test]
 fn upgrade_reenables_protection_without_changing_the_password() {
     test_runtime().block_on(async {
         let (service, path) = test_service("force-protection").await;

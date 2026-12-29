@@ -161,6 +161,7 @@ fn is_allowed_lan_peer(ip: std::net::IpAddr, allow_shared_address_space: bool) -
 fn management_router_with_static_dir(state: Arc<HttpAppState>, static_dir: PathBuf) -> Router {
     let management_routes = Router::new()
         .merge(app::routes())
+        .merge(auth::management_routes())
         .merge(aria2::routes())
         .merge(settings::routes())
         .merge(storage::routes())

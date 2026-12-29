@@ -22,3 +22,7 @@ export function logoutAuth() {
 export function changeAuthPassword(payload: ChangePasswordRequest) {
   return httpPut<AuthStatus>("/api/auth/password", payload, publicRequest);
 }
+
+export function updateSessionDuration(sessionDurationSeconds: number) {
+  return httpPut<AuthStatus>("/api/auth/session-duration", { sessionDurationSeconds });
+}

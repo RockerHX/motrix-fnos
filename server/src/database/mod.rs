@@ -244,6 +244,10 @@ const SCHEMA_MIGRATIONS: &[SchemaMigration] = &[
         version: 8,
         name: "engine_state_identity",
     },
+    SchemaMigration {
+        version: 9,
+        name: "web_auth_session_duration",
+    },
 ];
 
 async fn apply_schema_migration(
@@ -260,8 +264,27 @@ async fn apply_schema_migration(
         6 => force_web_auth_protection(transaction).await,
         7 => create_web_auth_bootstrap_schema(transaction).await,
         8 => engine_state::migrate_engine_state(transaction, trusted_legacy_schema).await,
+        9 => migrate_web_auth_session_duration(transaction).await,
         version => Err(format!("未注册 SQLite 迁移版本 {}", version)),
     }
+}
+
+async fn migrate_web_auth_session_duration(
+    transaction: &mut Transaction<'_, Sqlite>,
+) -> Result<(), String> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('web_auth_config') WHERE name = 'session_duration_seconds'",
+    )
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(|error| format!("检查 Web 管理会话有效期字段失败：{error}"))?;
+    if count == 0 {
+        sqlx::query("ALTER TABLE web_auth_config ADD COLUMN session_duration_seconds INTEGER NOT NULL DEFAULT 43200")
+            .execute(&mut **transaction)
+            .await
+            .map_err(|error| format!("迁移 Web 管理会话有效期字段失败：{error}"))?;
+    }
+    Ok(())
 }
 
 async fn create_web_auth_bootstrap_schema(
@@ -544,7 +567,8 @@ const SCHEMA_STATEMENTS: &[&str] = &[
         password_hash TEXT,
         password_updated_at INTEGER,
         auth_version INTEGER NOT NULL CHECK (auth_version > 0),
-        jwt_secret TEXT
+        jwt_secret TEXT,
+        session_duration_seconds INTEGER NOT NULL DEFAULT 43200
     )
     "#,
     r#"

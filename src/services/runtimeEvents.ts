@@ -260,7 +260,7 @@ function clearAuthTimer() {
 
 function defaultOptions(): RuntimeEventOptions {
   return {
-    checkAuth: async () => ({ setupRequired: false, authenticated: false }),
+    checkAuth: async () => ({ setupRequired: false, authenticated: false, sessionDurationSeconds: 12 * 60 * 60 }),
     onUnauthorized: () => undefined,
     getAccessToken: () => null,
   };

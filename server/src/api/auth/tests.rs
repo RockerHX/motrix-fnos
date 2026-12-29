@@ -78,6 +78,68 @@ async fn installation_then_login_returns_bearer_tokens_without_cookies() {
 }
 
 #[tokio::test]
+async fn session_duration_requires_admin_token_and_changes_future_login_lifetime() {
+    let state = test_state("session-duration").await;
+    let router = crate::api::management_router(state.clone());
+    state
+        .auth
+        .service
+        .initialize_password("correct horse battery")
+        .await
+        .expect("password should initialize");
+    let auth_state = state.auth.service.state().await.unwrap();
+    let token = state
+        .auth
+        .service
+        .issue_admin_token(&auth_state)
+        .await
+        .unwrap();
+
+    let unauthorized = send(
+        &router,
+        "PUT",
+        "/api/auth/session-duration",
+        Some(json!({"sessionDurationSeconds": 8 * 24 * 60 * 60})),
+        None,
+    )
+    .await;
+    assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+    let updated = send(
+        &router,
+        "PUT",
+        "/api/auth/session-duration",
+        Some(json!({"sessionDurationSeconds": 8 * 24 * 60 * 60})),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(updated.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(updated).await["sessionDurationSeconds"],
+        8 * 24 * 60 * 60
+    );
+
+    let login = send(
+        &router,
+        "POST",
+        "/api/auth/login",
+        Some(json!({"password": "correct horse battery"})),
+        None,
+    )
+    .await;
+    let login_body = json_body(login).await;
+    assert_eq!(login_body["sessionDurationSeconds"], 8 * 24 * 60 * 60);
+    let next_token = login_body["accessToken"].as_str().unwrap();
+    let claims = state
+        .auth
+        .service
+        .validate_admin_token(next_token, auth_state.auth_version)
+        .await
+        .unwrap();
+    assert_eq!(claims.exp - claims.iat, 8 * 24 * 60 * 60);
+}
+
+#[tokio::test]
 async fn protected_management_requests_report_bearer_failure_codes() {
     let state = test_state("codes").await;
     let public = public_routes().with_state(state.clone());
