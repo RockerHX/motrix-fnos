@@ -55,7 +55,7 @@ async fn generation_migration_requires_prior_schema_proof_and_never_relabels_new
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(count, 8);
+        assert_eq!(count, 9);
         pool.close().await;
     }
 }

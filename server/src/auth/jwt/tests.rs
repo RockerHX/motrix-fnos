@@ -10,7 +10,8 @@ fn round_trip_and_version_validation() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let token = issue(&secret, 3, now).expect("token should issue");
+    let token =
+        issue_with_lifetime(&secret, 3, JWT_LIFETIME_SECONDS, now).expect("token should issue");
     let claims = validate(&secret, &token, 3).expect("token should validate");
     assert_eq!(claims.sub, JWT_SUBJECT);
     assert_eq!(claims.role, JWT_ROLE);
@@ -28,7 +29,8 @@ fn rejects_tampering_and_malformed_tokens() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let token = issue(&secret, 1, now).expect("token should issue");
+    let token =
+        issue_with_lifetime(&secret, 1, JWT_LIFETIME_SECONDS, now).expect("token should issue");
     let (prefix, signature) = token
         .rsplit_once('.')
         .expect("JWT should contain a signature");
@@ -55,7 +57,8 @@ fn rejects_expired_tokens() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let token = issue(&secret, 1, now).expect("token should issue");
+    let token =
+        issue_with_lifetime(&secret, 1, JWT_LIFETIME_SECONDS, now).expect("token should issue");
     assert!(validate(&secret, &token, 1).is_ok());
     let expired = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),

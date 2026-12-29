@@ -79,6 +79,10 @@ pub(crate) fn public_routes() -> Router<Arc<HttpAppState>> {
         .route("/auth/login-diagnostic", get(login_diagnostic))
 }
 
+pub(crate) fn management_routes() -> Router<Arc<HttpAppState>> {
+    Router::new().route("/auth/session-duration", put(update_session_duration))
+}
+
 pub(crate) async fn management_auth(
     State(state): State<Arc<HttpAppState>>,
     request: Request<Body>,
@@ -135,6 +139,7 @@ pub(crate) async fn event_context_is_authorized(
 pub struct AuthStatusResponse {
     pub setup_required: bool,
     pub authenticated: bool,
+    pub session_duration_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_token: Option<String>,
 }
@@ -142,6 +147,12 @@ pub struct AuthStatusResponse {
 #[derive(Debug, Deserialize)]
 struct PasswordRequest {
     password: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionDurationRequest {
+    session_duration_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -265,6 +276,24 @@ async fn logout(State(state): State<Arc<HttpAppState>>) -> Result<Response, ApiE
         .debug_logs
         .info("auth.logout", "Web 管理令牌已退出");
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn update_session_duration(
+    State(state): State<Arc<HttpAppState>>,
+    ApiJson(payload): ApiJson<SessionDurationRequest>,
+) -> Result<Json<AuthStatusResponse>, ApiError> {
+    let auth_state = state
+        .auth
+        .service
+        .set_session_duration(payload.session_duration_seconds)
+        .await
+        .map_err(classify_auth_error)?;
+    Ok(Json(AuthStatusResponse {
+        setup_required: auth_state.setup_required,
+        authenticated: true,
+        session_duration_seconds: auth_state.session_duration_seconds,
+        access_token: None,
+    }))
 }
 
 async fn change_password(
@@ -404,6 +433,7 @@ fn auth_status_response(
     Ok(Json(AuthStatusResponse {
         setup_required: auth_state.setup_required,
         authenticated,
+        session_duration_seconds: auth_state.session_duration_seconds,
         access_token,
     })
     .into_response())
@@ -446,6 +476,10 @@ fn classify_auth_error(error: AuthError) -> ApiError {
         }
         AuthError::PasswordChanged | AuthError::InvalidCredentials => invalid_credentials(),
         AuthError::InvalidPassword(message) => ApiError::bad_request("invalid_password", message),
+        AuthError::InvalidSessionDuration => ApiError::bad_request(
+            "invalid_session_duration",
+            "登录会话有效期必须为 12 小时、24 小时、2 天、4 天、7 天或 8–30 天的整天数",
+        ),
         AuthError::PasswordHashBusy => {
             ApiError::too_many_requests("password_hash_busy", "密码验证服务繁忙，请稍后重试", 1)
         }

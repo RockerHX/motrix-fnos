@@ -102,18 +102,20 @@
 
 | 方法 | 路径 | 访问要求 | 作用 |
 | --- | --- | --- | --- |
-| `GET` | `/api/auth/status` | 匿名 | 返回初始化和当前 JWT 状态 |
+| `GET` | `/api/auth/status` | 匿名 | 返回初始化、当前 JWT 状态和登录会话有效期 |
 | `POST` | `/api/auth/login` | 匿名 | 验证密码并签发 JWT |
 | `GET` | `/api/auth/login-diagnostic` | 匿名 | 下载脱敏登录排障 ZIP |
 | `POST` | `/api/auth/logout` | 匿名 | 返回 `204`；前端清除 JWT |
 | `PUT` | `/api/auth/password` | 当前密码 | 修改密码并签发新 JWT |
+| `PUT` | `/api/auth/session-duration` | 管理员 JWT | 保存登录会话有效期，供新签发的 JWT 使用 |
 
 `GET /api/auth/status` 响应：
 
 ```json
 {
   "setupRequired": false,
-  "authenticated": true
+  "authenticated": true,
+  "sessionDurationSeconds": 43200
 }
 ```
 
@@ -121,6 +123,7 @@
 
 - `setupRequired=true` 表示本机管理密码缺失，网页显示恢复提示和脱敏诊断，不提供初始化表单。受保护的管理 API 与 SSE 返回 `401 Unauthorized`；匿名认证、登录诊断、就绪探测与静态资源仍可访问，但不会开放管理功能。
 - `status` 只验证当前请求的 `Authorization`，不会签发或返回新的 JWT。JWT 缺失、格式错误或无效时返回 `authenticated=false`。
+- `sessionDurationSeconds` 是管理员登录会话有效期，默认 `43200`（12 小时）。允许值为 12 小时、24 小时、2 天、4 天、7 天或 8–30 天的整天数。修改设置需要管理员 JWT；新值只用于之后登录或成功修改密码时签发的 JWT，既有 JWT 保持原到期时间。超过 12 小时的选项在 UI 中显示风险提示。
 - `login` 和密码修改成功时，在上述状态字段外返回 `accessToken`；前端先保存它，再调用 `status` 确认后启动业务请求。
 - 前端以内存保存 JWT，并尽力写入 `localStorage` 以支持刷新恢复；浏览器禁止存储时退化为当前页面会话。JWT 原文不得写入诊断、日志、URL 或跨标签页消息。
 - 鉴权配置读取失败时 `status` 安全失败。
@@ -151,7 +154,7 @@
 }
 ```
 
-- JWT 使用 HS256，Claims 固定包含 `sub="admin"`、`role="admin"`、`iat`、`exp` 和 `auth_version`；有效期为 12 小时。签名密钥为 32 字节随机值，持久化在 SQLite，重启后仍可验证既有 JWT。
+- JWT 使用 HS256，Claims 固定包含 `sub="admin"`、`role="admin"`、`iat`、`exp` 和 `auth_version`；有效期按持久化的 Web 管理会话设置签发，默认 12 小时，最大 30 天。签名密钥为 32 字节随机值，持久化在 SQLite，重启后仍可验证既有 JWT。
 - 密码修改与本地重置必须递增 `authVersion`，使旧 JWT 失效；密码修改成功响应返回新 JWT。升级时会把旧版关闭的保护状态恢复为启用并递增 `authVersion`。
 - `logout` 不撤销服务端状态，只返回 `204`；前端必须清除内存和本地 JWT。
 - 密码明文、密码哈希、JWT 原文与 JSON-RPC Token 不得写入日志、普通设置响应或调试日志。
