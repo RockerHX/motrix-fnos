@@ -170,6 +170,7 @@ function baseStatus() {
   return {
     setupRequired: false,
     authenticated: false,
+    sessionDurationSeconds: 12 * 60 * 60,
     accessToken: null as string | null,
   };
 }

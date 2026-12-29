@@ -36,9 +36,10 @@ vi.mock("../services/authService", () => ({
   loginAuth: vi.fn(),
   logoutAuth: vi.fn(),
   changeAuthPassword: vi.fn(),
+  updateSessionDuration: vi.fn(),
 }));
 
-import { changeAuthPassword, getAuthStatus } from "../services/authService";
+import { changeAuthPassword, getAuthStatus, updateSessionDuration } from "../services/authService";
 import { useAuthStore } from "../stores/authStore";
 import { flushPromises, mountWithPinia } from "../../../test/mount";
 import WebAuthSettings from "./WebAuthSettings.vue";
@@ -83,6 +84,14 @@ describe("WebAuthSettings", () => {
     expect(wrapper.find('[data-test="auth-protection-switch"]').exists()).toBe(false);
   });
 
+  it("shows the risk notice when a longer sign-in duration is selected", () => {
+    const { wrapper } = mountReadySettings({ sessionDurationSeconds: 8 * 24 * 60 * 60 });
+    expect(wrapper.text()).toContain("较长的登录会话");
+    expect(wrapper.text()).toContain("登录会话有效期");
+    expect(wrapper.find(".auth-security-duration-controls").exists()).toBe(true);
+    expect(vi.mocked(updateSessionDuration)).not.toHaveBeenCalled();
+  });
+
   it("locks the password modal while submitting", async () => {
     const { wrapper } = mountReadySettings();
     await wrapper.findAll("button").find((button) => button.text() === "修改密码")!.trigger("click");
@@ -99,11 +108,11 @@ describe("WebAuthSettings", () => {
   });
 });
 
-function mountReadySettings() {
+function mountReadySettings(currentStatus: Partial<ReturnType<typeof baseStatus>> = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const authStore = useAuthStore();
-  authStore.handleUnauthorizedStatus(status({ authenticated: true, accessToken: "jwt" }));
+  authStore.handleUnauthorizedStatus(status(currentStatus));
   return mountWithPinia(WebAuthSettings, {
     pinia,
     global: { stubs: { teleport: true } },
@@ -115,5 +124,10 @@ function status(overrides: Partial<ReturnType<typeof baseStatus>> = {}) {
 }
 
 function baseStatus() {
-  return { setupRequired: false, authenticated: true, accessToken: "jwt" as string | null };
+  return {
+    setupRequired: false,
+    authenticated: true,
+    sessionDurationSeconds: 12 * 60 * 60,
+    accessToken: "jwt" as string | null,
+  };
 }

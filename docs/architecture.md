@@ -85,7 +85,7 @@ Rust Runtime Event -> SSE -> runtime event service -> Pinia -> Component
 
 ## 6. 认证与边界
 
-- Web 管理始终使用自身密码和 JWT，不依赖端口入口中的 fnOS 身份 Header，也不提供关闭密码保护的配置。
+- Web 管理始终使用自身密码和 JWT，不依赖端口入口中的 fnOS 身份 Header，也不提供关闭密码保护的配置。管理员可配置登录会话有效期，默认 12 小时，最长 30 天；具体选项和风险提示见 [鉴权契约](api-contract.md#41-web-管理鉴权)。
 - 管理密码在安装向导初始化；网页只提供登录、恢复提示及脱敏诊断。本机停服后才能重置密码。哈希、JWT 和限速细节见 [鉴权契约](api-contract.md#41-web-管理鉴权)。
 - 密码不得进入命令参数、日志或应用持久化明文文件；安装向导字段的平台保留行为须另行实机核验。
 - Web 管理密码、公网 RPC Token、局域网 RPC Token 相互独立；Aria2 内部 secret 只能由服务端生成和持有。

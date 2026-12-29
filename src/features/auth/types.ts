@@ -3,6 +3,7 @@ export type AuthPhase = "loading" | "unconfigured" | "login" | "ready" | "error"
 export interface AuthStatus {
   setupRequired: boolean;
   authenticated: boolean;
+  sessionDurationSeconds: number;
   accessToken?: string | null;
 }
 

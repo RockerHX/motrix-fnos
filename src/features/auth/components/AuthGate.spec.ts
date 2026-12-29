@@ -51,8 +51,8 @@ describe("AuthGate", () => {
   it("validates and logs in with the installed management password", async () => {
     const store = useAuthStore();
     store.phase = "login";
-    vi.mocked(loginAuth).mockResolvedValueOnce({ setupRequired: false, authenticated: true, accessToken: "login-jwt" });
-    vi.mocked(getAuthStatus).mockResolvedValueOnce({ setupRequired: false, authenticated: true });
+    vi.mocked(loginAuth).mockResolvedValueOnce({ setupRequired: false, authenticated: true, sessionDurationSeconds: 12 * 60 * 60, accessToken: "login-jwt" });
+    vi.mocked(getAuthStatus).mockResolvedValueOnce({ setupRequired: false, authenticated: true, sessionDurationSeconds: 12 * 60 * 60 });
     const { wrapper } = mountWithPinia(AuthGate, { pinia });
     const input = wrapper.find('[data-test="auth-password"] input');
     expect(input.attributes("autocomplete")).toBe("current-password");

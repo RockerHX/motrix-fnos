@@ -6,6 +6,7 @@ import {
   loginAuth,
   downloadLoginDiagnostic,
   logoutAuth,
+  updateSessionDuration,
 } from "./authService";
 
 vi.mock("../../../services/http", () => ({
@@ -37,6 +38,13 @@ describe("authService", () => {
       currentPassword: "old",
       newPassword: "new password value",
     }, { handleUnauthorized: false, includeAuth: false });
+  });
+
+  it("saves sign-in duration through the protected management API", () => {
+    updateSessionDuration(8 * 24 * 60 * 60);
+    expect(httpPut).toHaveBeenCalledWith("/api/auth/session-duration", {
+      sessionDurationSeconds: 8 * 24 * 60 * 60,
+    });
   });
 
   it("downloads the unauthenticated login diagnostic endpoint", () => {

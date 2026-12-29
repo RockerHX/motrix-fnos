@@ -33,13 +33,18 @@ pub fn generate_secret() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub fn issue(secret: &str, auth_version: u64, now_seconds: u64) -> Result<String, String> {
+pub fn issue_with_lifetime(
+    secret: &str,
+    auth_version: u64,
+    lifetime_seconds: u64,
+    now_seconds: u64,
+) -> Result<String, String> {
     let key = encoding_key(secret)?;
     let claims = Claims {
         sub: JWT_SUBJECT.to_string(),
         role: JWT_ROLE.to_string(),
         iat: now_seconds,
-        exp: now_seconds.saturating_add(JWT_LIFETIME_SECONDS),
+        exp: now_seconds.saturating_add(lifetime_seconds),
         auth_version,
     };
     encode(&Header::new(Algorithm::HS256), &claims, &key)
@@ -109,8 +114,17 @@ fn current_timestamp_seconds() -> Result<u64, String> {
         .map_err(|error| format!("系统时间非法：{error}"))
 }
 
-pub fn issue_now(secret: &str, auth_version: u64) -> Result<String, String> {
-    issue(secret, auth_version, current_timestamp_seconds()?)
+pub fn issue_now_with_lifetime(
+    secret: &str,
+    auth_version: u64,
+    lifetime_seconds: u64,
+) -> Result<String, String> {
+    issue_with_lifetime(
+        secret,
+        auth_version,
+        lifetime_seconds,
+        current_timestamp_seconds()?,
+    )
 }
 
 #[cfg(test)]

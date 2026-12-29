@@ -1,6 +1,6 @@
 use sqlx::SqlitePool;
 
-type WebAuthColumns = (i64, Option<String>, Option<i64>, i64, Option<String>);
+type WebAuthColumns = (i64, Option<String>, Option<i64>, i64, Option<String>, i64);
 
 #[derive(Debug, Clone)]
 pub(crate) struct WebAuthRow {
@@ -9,11 +9,12 @@ pub(crate) struct WebAuthRow {
     pub password_updated_at: Option<i64>,
     pub auth_version: i64,
     pub jwt_secret: Option<String>,
+    pub session_duration_seconds: i64,
 }
 
 pub(crate) async fn load(pool: &SqlitePool) -> Result<Option<WebAuthRow>, String> {
     sqlx::query_as::<_, WebAuthColumns>(
-        "SELECT enabled, password_hash, password_updated_at, auth_version, jwt_secret FROM web_auth_config WHERE id = 1",
+        "SELECT enabled, password_hash, password_updated_at, auth_version, jwt_secret, session_duration_seconds FROM web_auth_config WHERE id = 1",
     )
     .fetch_optional(pool)
     .await
@@ -28,7 +29,20 @@ fn web_auth_row(row: WebAuthColumns) -> WebAuthRow {
         password_updated_at: row.2,
         auth_version: row.3,
         jwt_secret: row.4,
+        session_duration_seconds: row.5,
     }
+}
+
+pub(crate) async fn update_session_duration(
+    pool: &SqlitePool,
+    session_duration_seconds: i64,
+) -> Result<(), String> {
+    sqlx::query("UPDATE web_auth_config SET session_duration_seconds = ? WHERE id = 1")
+        .bind(session_duration_seconds)
+        .execute(pool)
+        .await
+        .map_err(|error| format!("保存 Web 管理会话有效期失败：{error}"))?;
+    Ok(())
 }
 
 pub(crate) async fn initialize_password(
