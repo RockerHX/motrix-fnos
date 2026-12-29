@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.8 - 2026-12-29
+
+### Added
+
+- Added configurable Web management session durations, from 12 hours up to 30 days.
+- Added a security warning for session durations longer than 12 hours.
+
+### Fixed
+
+- Completed the English release notes for the 2.0.7 internationalization updates.
+
 ## 2.0.7
 
 ### Fixed
