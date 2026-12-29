@@ -232,7 +232,7 @@ describe("MainWindow floating create button", () => {
   it("logs out through the shell and clears sensitive task state", async () => {
     const { wrapper } = mountMainWindow();
     const authStore = useAuthStore();
-    authStore.handleUnauthorizedStatus({ setupRequired: false, authenticated: true, accessToken: "jwt" });
+    authStore.handleUnauthorizedStatus({ setupRequired: false, authenticated: true, sessionDurationSeconds: 12 * 60 * 60, accessToken: "jwt" });
     const taskStore = useTaskStore();
     taskStore.tasks = [{ id: 1 } as never];
 

@@ -51,7 +51,7 @@ describe("App auth bootstrap", () => {
     expect(runtime.initialize).not.toHaveBeenCalled();
     expect(platform.initialize).toHaveBeenCalledOnce();
 
-    deferred.resolve({ setupRequired: false, authenticated: true });
+    deferred.resolve({ setupRequired: false, authenticated: true, sessionDurationSeconds: 12 * 60 * 60 });
     await flushPromises();
     expect(wrapper.find('[data-test="main-window"]').exists()).toBe(true);
     expect(settings.load).toHaveBeenCalledOnce();
