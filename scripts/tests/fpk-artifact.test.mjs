@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -63,14 +64,32 @@ function validateArtifact({ file, platform, machine }, extractionRoot) {
     ]) {
       assertRegularFile(packageRoot, relativePath);
     }
+    const checksums = JSON.parse(readFileSync(path.join(packageRoot, 'META-INF/checksums.json'), 'utf8'));
+    assert.equal(checksums.version, 1);
+    assert.equal(checksums.hash, 'sha256');
+    const files = [];
+    const collectFiles = (directory, prefix = '') => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const relative = prefix + entry.name;
+        if (relative === 'META-INF') continue;
+        assert.ok(entry.isDirectory() || entry.isFile(), `不允许链接或特殊文件：${relative}`);
+        if (entry.isDirectory()) collectFiles(path.join(directory, entry.name), relative + '/');
+        else files.push(relative);
+      }
+    };
+    collectFiles(packageRoot);
+    assert.deepEqual(checksums.files.map((entry) => entry.path).sort(), files.sort(), '签名清单必须覆盖最终包的全部文件，不能签名后追加内容');
+    for (const entry of checksums.files) {
+      assert.equal(createHash('sha256').update(readFileSync(path.join(packageRoot, entry.path))).digest('hex'), entry.sha256, `签名后文件内容变化：${entry.path}`);
+    }
   }
 
   for (const relativePath of [
     'manifest',
-    'MotrixFNOS.sc',
     'app.tgz',
     'config/resource',
     'config/privilege',
+    'config/MotrixFNOS.sc',
     'cmd/common.sh',
     'cmd/start',
     'cmd/stop',
@@ -93,8 +112,9 @@ function validateArtifact({ file, platform, machine }, extractionRoot) {
   assert.equal(manifest.micro_app, 'true');
   assert.equal(manifest.os_min_version, '1.2.0401');
   const resource = JSON.parse(readFileSync(path.join(packageRoot, 'config/resource'), 'utf8'));
+  assert.equal(resource['port-config']?.['protocol-file'], 'config/MotrixFNOS.sc');
   assert.deepEqual(resource['api-scope'], ['trim.file.sharedAccess', 'trim.file.path']);
-  const portConfig = readFileSync(path.join(packageRoot, 'MotrixFNOS.sc'), 'utf8');
+  const portConfig = readFileSync(path.join(packageRoot, 'config/MotrixFNOS.sc'), 'utf8');
   assert.match(portConfig, /src\.ports="17080\/tcp,17082\/tcp"/);
   assert.match(portConfig, /dst\.ports="17080\/tcp,17082\/tcp"/);
   assert.doesNotMatch(portConfig, /17081/);

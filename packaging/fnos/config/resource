@@ -1,6 +1,6 @@
 {
   "port-config": {
-    "protocol-file": "MotrixFNOS.sc"
+    "protocol-file": "config/MotrixFNOS.sc"
   },
   "data-share": {
     "shares": [

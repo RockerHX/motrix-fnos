@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,7 +57,7 @@ resetStageAppDataDir(stageDir);
 renderManifest(stageDir, platform, servicePort);
 const stageManifest = parseManifest(readFileSync(path.join(stageDir, 'manifest'), 'utf8'));
 patchUiPort(path.join(stageDir, 'app', 'ui', 'config'), servicePort, stageManifest.desktop_applaunchname);
-patchPortConfig(path.join(stageDir, 'MotrixFNOS.sc'), servicePort, lanJsonRpcPort);
+patchPortConfig(path.join(stageDir, 'config', 'MotrixFNOS.sc'), servicePort, lanJsonRpcPort);
 removeGitKeepFiles(stageDir);
 preflightStageDir(stageDir, platform, servicePort);
 
@@ -195,7 +195,7 @@ function preflightStageDir(dir, platform, servicePort) {
     'i18n/en',
     'i18n/en-US',
     'i18n/zh-CN',
-    'MotrixFNOS.sc',
+    'config/MotrixFNOS.sc',
   ];
 
   for (const relativePath of requiredPaths) {
@@ -236,7 +236,7 @@ function preflightStageDir(dir, platform, servicePort) {
     validateFpkPortIsolation({
       manifestContent: readFileSync(path.join(dir, 'manifest'), 'utf8'),
       uiConfig,
-      portConfigContent: readFileSync(path.join(dir, 'MotrixFNOS.sc'), 'utf8'),
+      portConfigContent: readFileSync(path.join(dir, 'config', 'MotrixFNOS.sc'), 'utf8'),
       resourceContent: readFileSync(path.join(dir, 'config', 'resource'), 'utf8'),
       managementPort: servicePort,
       jsonRpcPort: '17081',
@@ -356,7 +356,6 @@ function moveOutputFile(dir) {
   if (!existsSync(source)) {
     fail(`fnpack 未生成预期产物：${source}`);
   }
-  injectPackageRootFiles(source, path.join(dir, 'MotrixFNOS.sc'));
   mkdirSync(outputDir, { recursive: true });
   if (!keepDist) {
     resetDir(outputDir);
@@ -365,19 +364,6 @@ function moveOutputFile(dir) {
   validateFpkArtifactName(path.basename(target), manifest.version, platform);
   copyFileSync(source, target);
   console.log(`FPK 已输出到 ${target}`);
-}
-
-function injectPackageRootFiles(fpkPath, portConfigPath) {
-  // fnpack 1.3.4 omits MotrixFNOS.sc; keep the platform-required root file after fnpack creates its signature.
-  const workDir = mkdtempSync(path.join(os.tmpdir(), 'motrix-fnos-fpk-'));
-  try {
-    run('tar', ['-xzf', fpkPath, '-C', workDir], env);
-    copyFileSync(portConfigPath, path.join(workDir, path.basename(portConfigPath)));
-    const entries = readdirSync(workDir);
-    run('tar', ['-czf', fpkPath, ...entries], env, workDir);
-  } finally {
-    rmSync(workDir, { recursive: true, force: true });
-  }
 }
 
 function assertSignedFpk(fpkPath) {

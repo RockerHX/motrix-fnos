@@ -29,7 +29,7 @@ test('验证工具链版本和 CI 安装方式固定', () => {
   assert.match(buildScript, /aarch64-unknown-linux-gnu/);
   assert.match(singleBuildScript, /const version = '1\.3\.4'/);
   assert.match(singleBuildScript, /--require-signature/);
-  assert.match(singleBuildScript, /injectPackageRootFiles/);
+  assert.doesNotMatch(singleBuildScript, /injectPackageRootFiles/);
   assert.match(releaseWorkflow, /FNOS_DEVELOPER_KEY_B64/);
   assert.match(releaseWorkflow, /FNOS_DEVELOPER_CERT_B64/);
   assert.match(releaseWorkflow, /--require-signature/);
