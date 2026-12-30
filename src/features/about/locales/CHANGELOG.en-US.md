@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.9 - 2026-12-30
+
+### Fixed
+
+- Fixed service processes remaining alive when PID or start-time records were missing. Lifecycle scripts now verify Motrix process ownership by UID and executable path, then stop the owned instance and release its ports.
+
 ## 2.0.8 - 2026-12-29
 
 ### Added

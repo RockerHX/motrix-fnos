@@ -158,11 +158,25 @@ is_managed_server_instance() {
     ''|*[!0-9]*) return 1 ;;
   esac
   process_is_alive "${pid}" || return 1
-  [ -f "${PID_START_FILE}" ] || return 1
+  process_matches_current_uid "${pid}" || return 1
+  process_matches_executable "${pid}" "${SERVER_BIN}" || return 1
 
-  recorded_start_time=$(tr -d '[:space:]' < "${PID_START_FILE}")
-  actual_start_time=$(process_start_time "${pid}") || return 1
-  [ -n "${recorded_start_time}" ] && [ "${recorded_start_time}" = "${actual_start_time}" ] || return 1
+  # Missing starttime is recoverable only when the live PID still resolves to
+  # this exact executable and UID. A present but mismatching starttime remains
+  # a hard PID-reuse guard.
+  if [ -f "${PID_START_FILE}" ]; then
+    recorded_start_time=$(tr -d '[:space:]' < "${PID_START_FILE}")
+    actual_start_time=$(process_start_time "${pid}") || return 1
+    [ -n "${recorded_start_time}" ] && [ "${recorded_start_time}" = "${actual_start_time}" ] || return 1
+  fi
+}
+
+is_owned_server_instance() {
+  pid="$1"
+  case "${pid}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  process_is_alive "${pid}" || return 1
   process_matches_current_uid "${pid}" || return 1
   process_matches_executable "${pid}" "${SERVER_BIN}"
 }
@@ -176,6 +190,17 @@ is_unverifiable_server_instance() {
   process_matches_current_uid "${pid}" || return 1
   [ ! -f "${PID_START_FILE}" ] || return 1
   process_matches_executable "${pid}" "${SERVER_BIN}"
+}
+
+find_managed_server_pids() {
+  for process_dir in "${PROC_ROOT}"/[0-9]*; do
+    [ -d "${process_dir}" ] || continue
+    process_pid=${process_dir##*/}
+    case "${process_pid}" in ''|*[!0-9]*) continue ;; esac
+    if is_owned_server_instance "${process_pid}"; then
+      printf '%s\n' "${process_pid}"
+    fi
+  done
 }
 
 # 新启动的后台进程可能仍处于 nohup -> server 的 exec 窗口。此时可执行文件尚不匹配，

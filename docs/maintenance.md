@@ -141,7 +141,7 @@ Release 使用 Thin LTO，并保留单编译单元以控制二进制体积。构
 
 四个版本源为 `package.json`、`server/Cargo.toml`、`packaging/fnos/manifest.template` 和 `packaging/fnos/app/ui/config` 的缓存参数。格式接受 `x.y.z` 与 `x.y.z-beta`；GitHub 正式发布只接受前者。Cargo 构建可能同步更新 `server/Cargo.lock`，须检查版本 diff。
 
-本地测试使用 beta 链：确认工作区 → `pnpm run version:set <下一版本>-beta` → `version:check` → `build:fpk` → 实机安装 → `version:set <下一版本>` 验证升级到正式版。同一 beta 不能重复安装，不自动递增，不为本地测试创建正式 tag / Release。
+本地测试使用下一数字版本：确认工作区 → `pnpm run version:set <下一版本>` → `version:check` → `build:fpk` → 实机安装。fnpack 1.3.4 只接受 `x.y.z` 或 `x.y.z-r`，不接受 `-beta`；测试包不创建正式 tag / Release。该版本号可在最终发布前继续调整，不自动递增。
 
 ### GitHub Actions 发版
 
@@ -283,7 +283,7 @@ prepare 拒绝无关脏工作区，目标必须是更高正式版本；复用现
 - Rust：`logs/server.log`，单文件上限 10 MiB，当前文件加最多 3 个轮转文件（`.1`～`.3`）。
 - 生命周期：`logs/lifecycle.log`，单文件默认上限 1 MiB，最多 3 个轮转文件，包含脚本与进程标准输出。
 - Aria2：`aria2/aria2.log`，默认 warn，单文件 10 MiB，当前加最多 2 份历史；原生命名 `aria2.1.log` / `aria2.2.log`，维护也兼容旧 `aria2.log.1` / `.2`。
-- 进程身份：`run/motrix-fnos-server.pid`、`run/motrix-fnos-server.starttime` 及 `/proc/<pid>/exe`。不要仅据 PID 或进程名杀进程。
+- 进程身份：`run/motrix-fnos-server.pid`、`run/motrix-fnos-server.starttime`、当前 UID 及 `/proc/<pid>/exe`。stop/status 遇到缺失 PID 或 starttime 记录时按 UID 和可执行文件核对当前进程并修复记录；starttime 已存在但不匹配时仍视为 PID 复用/身份冲突，不向该 PID 发信号。不要仅据 PID 或进程名杀进程。
 
 只有确认引擎停止、生命周期稳定且内存 / 磁盘运行态均不存在时，启动门禁才将旧超大 aria2.log 原子保留最后 10 MiB，并在新旧命名中合计保留 2 份历史；无法证明安全时警告并跳过，不为清理唤醒 / 停止引擎。停引擎后可从页面清空已识别日志，不能把原生恢复状态当日志清理。
 
@@ -314,7 +314,7 @@ prepare 拒绝无关脏工作区，目标必须是更高正式版本；复用现
 源码调试先 prepare，使用 `packaging/fnos/cmd/start` / `status` / `stop`；实机优先应用中心。
 
 - status：就绪返回 0，进程存在但 ready 未返回 200 为 1，未运行或身份不匹配为 3。查询不建目录、不追加或轮转日志、不删陈旧 PID；清理由明确启停动作负责。
-- stop：先优雅退出，再对身份仍匹配的进程有界升级 TERM / KILL，lifecycle.log 记录 INT / TERM / KILL 阶段和最终结果。启动时只清可证明归属的孤儿；短暂 nohup → exec 窗口用启动时间确认本次进程，确认退出后才删 PID。
+- stop：先优雅退出，再对身份仍匹配的进程有界升级 TERM / KILL，lifecycle.log 记录 INT / TERM / KILL 阶段和最终结果。启动时只清可证明归属的孤儿；短暂 nohup → exec 窗口用启动时间确认本次进程。缺少 PID/starttime 时通过 UID 与 `/proc/<pid>/exe` 找回本应用实例并完成停止，确认退出后才删 PID。
 - IPv6 快速停启：2026-10-23 ARM 日志出现引擎未运行但 `[::]:17080` 绑定失败、等待后恢复；本地 IPv6 连接复现与 TIME_WAIT 相关。现绑定前启用 SO_REUSEADDR，真实 listener 仍占用时拒绝启动；修复后的 fnOS 快速启停仍待实机验收。
 - ready 只表示 listener 已绑定、启动门禁完成且未退出，不代表已登录或允许下载；每次查询只读内存，不实时查 SQLite。
 

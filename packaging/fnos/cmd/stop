@@ -6,19 +6,47 @@ set -eu
 
 prepare_runtime_dirs
 export_runtime_env
+pid_record_present=false
+[ -f "${PID_FILE}" ] && pid_record_present=true
 clear_stale_pid
 
 pid=$(read_pid || true)
+pid_discovered=false
 if [ -z "${pid}" ]; then
-  remove_pid_record
-  if stop_owned_aria2_sidecar; then
-    log_msg "motrix-fnos-server 未运行，无需停止"
-    ui_message "motrix-fnos-server 未运行" "motrix-fnos-server is not running"
-    exit 0
+  if [ "${pid_record_present}" = false ]; then
+    managed_pids=$(find_managed_server_pids)
+    pid=$(printf '%s\n' "${managed_pids}" | sed -n '1p')
+    [ -n "${pid}" ] && pid_discovered=true
   fi
-  log_msg "motrix-fnos-server 未运行，但 Aria2 sidecar 未能安全停止"
-  ui_message "motrix-fnos-server 未运行，但 Aria2 sidecar 未能安全停止" "motrix-fnos-server is not running, but the Aria2 sidecar could not be stopped safely." >&2
-  exit 1
+  if [ -z "${pid}" ]; then
+    remove_pid_record
+    if stop_owned_aria2_sidecar; then
+      log_msg "motrix-fnos-server 未运行，无需停止"
+      ui_message "motrix-fnos-server 未运行" "motrix-fnos-server is not running"
+      exit 0
+    fi
+    log_msg "motrix-fnos-server 未运行，但 Aria2 sidecar 未能安全停止"
+    ui_message "motrix-fnos-server 未运行，但 Aria2 sidecar 未能安全停止" "motrix-fnos-server is not running, but the Aria2 sidecar could not be stopped safely." >&2
+    exit 1
+  fi
+  log_msg "PID 记录缺失，按可执行文件和 UID 找到本应用进程，PID ${pid}"
+fi
+
+if [ "${pid_discovered}" = true ] && is_owned_server_instance "${pid}"; then
+  actual_start_time=$(process_start_time "${pid}" || true)
+  if [ -n "${actual_start_time}" ]; then
+    printf '%s\n' "${actual_start_time}" > "${PID_START_FILE}"
+    printf '%s\n' "${pid}" > "${PID_FILE}"
+  fi
+fi
+
+if [ -n "${pid}" ] && [ ! -f "${PID_START_FILE}" ] && is_owned_server_instance "${pid}"; then
+  actual_start_time=$(process_start_time "${pid}" || true)
+  if [ -n "${actual_start_time}" ]; then
+    printf '%s\n' "${actual_start_time}" > "${PID_START_FILE}"
+    printf '%s\n' "${pid}" > "${PID_FILE}"
+    log_msg "已按进程身份补回缺失的 starttime 记录，PID ${pid}"
+  fi
 fi
 
 if is_unverifiable_server_instance "${pid}"; then
