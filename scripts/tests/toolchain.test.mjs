@@ -10,6 +10,7 @@ test('验证工具链版本和 CI 安装方式固定', () => {
   const releaseWorkflow = readFileSync('.github/workflows/release.yml', 'utf8');
   const auditWorkflow = readFileSync('.github/workflows/dependency-audit.yml', 'utf8');
   const buildScript = readFileSync('scripts/build/build-fpk-all.mjs', 'utf8');
+  const singleBuildScript = readFileSync('scripts/build/build-fpk.mjs', 'utf8');
 
   assert.equal(packageJson.packageManager, undefined);
   assert.equal(packageJson.engines?.node, '>=24.0.0');
@@ -26,6 +27,12 @@ test('验证工具链版本和 CI 安装方式固定', () => {
   assert.match(auditWorkflow, /node-version-file:\s+\.node-version/);
   assert.match(buildScript, /x86_64-unknown-linux-gnu/);
   assert.match(buildScript, /aarch64-unknown-linux-gnu/);
+  assert.match(singleBuildScript, /const version = '1\.3\.4'/);
+  assert.match(singleBuildScript, /--require-signature/);
+  assert.doesNotMatch(singleBuildScript, /injectPackageRootFiles/);
+  assert.match(releaseWorkflow, /FNOS_DEVELOPER_KEY_B64/);
+  assert.match(releaseWorkflow, /FNOS_DEVELOPER_CERT_B64/);
+  assert.match(releaseWorkflow, /--require-signature/);
 });
 
 test('自动发版通过 Cloudflare Workers AI 生成 CHANGELOG', () => {
@@ -72,7 +79,8 @@ test('提交、推送、远端验证和发版使用独立验证层级', () => {
   assert.match(releaseWorkflow, /git commit --no-verify/);
   assert.match(releaseWorkflow, /git push --no-verify --atomic/);
   assert.match(releaseWorkflow, /git push --no-verify origin/);
-  assert.match(releaseWorkflow, /pnpm run build:fpk:artifacts/);
+  assert.match(releaseWorkflow, /node scripts\/build\/build-fpk-all\.mjs --key/);
+  assert.match(releaseWorkflow, /MOTRIX_REQUIRE_FPK_SIGNATURE:\s*'1'/);
   assert.match(releaseWorkflow, /pnpm run verify:fpk/);
   assert.doesNotMatch(releaseWorkflow, /^\s*actions:\s*read\s*$/m);
   assert.doesNotMatch(releaseWorkflow, /Require successful main verification|gh run list|source_sha/);

@@ -28,6 +28,9 @@ for (const target of targets) {
   const args = ['scripts/build/build-fpk.mjs', '--target', target, '--keep-dist', '--reuse-web-ui'];
   forwardOption(args, '--service-port');
   forwardOption(args, '--fnpack');
+  forwardOption(args, '--key');
+  forwardOption(args, '--cert');
+  if (process.argv.includes('--require-signature')) args.push('--require-signature');
   if (prepareOnly) {
     args.push('--prepare-only');
   }

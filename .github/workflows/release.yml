@@ -7,6 +7,11 @@ on:
         description: "Release version without v prefix, for example 1.4.2"
         required: true
         type: string
+      build_only:
+        description: "Only build and verify signed artifacts from the selected branch; do not publish"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,10 +28,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout main
+      - name: Checkout build source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: main
+          ref: ${{ inputs.build_only && github.ref || 'main' }}
           fetch-depth: 0
 
       - name: Setup Rust
@@ -62,6 +67,7 @@ jobs:
         id: release_files
         env:
           VERSION: ${{ inputs.version }}
+          BUILD_ONLY: ${{ inputs.build_only }}
           MOTRIX_RELEASE_CHANGELOG_PROVIDER: cloudflare-workers-ai
           MOTRIX_RELEASE_ANALYSIS_MODEL: "@cf/openai/gpt-oss-120b"
           MOTRIX_RELEASE_EDITOR_MODEL: "@cf/openai/gpt-oss-120b"
@@ -74,6 +80,19 @@ jobs:
           if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "版本号必须使用 x.y.z 格式，实际为：${VERSION}" >&2
             exit 1
+          fi
+
+          if [ "${BUILD_ONLY}" = "true" ]; then
+            node scripts/version/version-check.mjs
+            current_version="$(node -p "require('./package.json').version")"
+            if [ "${current_version}" != "${VERSION}" ]; then
+              echo "只构建模式要求所选分支版本 ${current_version} 与输入 ${VERSION} 一致。" >&2
+              exit 1
+            fi
+            echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+            echo "tag=v${VERSION}" >> "${GITHUB_OUTPUT}"
+            echo "mode=build-only" >> "${GITHUB_OUTPUT}"
+            exit 0
           fi
 
           git fetch origin main --tags --force
@@ -108,12 +127,36 @@ jobs:
           cargo zigbuild --help >/dev/null
           command -v python-zig
 
-      - name: Build FPK packages
-        run: pnpm run build:fpk:artifacts
+      - name: Prepare FPK signing materials
+        id: fpk_signing
+        env:
+          FNOS_DEVELOPER_KEY_B64: ${{ secrets.FNOS_DEVELOPER_KEY_B64 }}
+          FNOS_DEVELOPER_CERT_B64: ${{ secrets.FNOS_DEVELOPER_CERT_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FNOS_DEVELOPER_KEY_B64}" ] || [ -z "${FNOS_DEVELOPER_CERT_B64}" ]; then
+            echo "缺少 FNOS_DEVELOPER_KEY_B64 或 FNOS_DEVELOPER_CERT_B64 仓库 Secret，不能生成正式签名包。" >&2
+            exit 1
+          fi
+          signing_dir="${RUNNER_TEMP}/fnos-signing"
+          install -d -m 700 "${signing_dir}"
+          printf '%s' "${FNOS_DEVELOPER_KEY_B64}" | base64 --decode > "${signing_dir}/developer.key"
+          printf '%s' "${FNOS_DEVELOPER_CERT_B64}" | base64 --decode > "${signing_dir}/developer.crt"
+          chmod 600 "${signing_dir}/developer.key"
+          chmod 644 "${signing_dir}/developer.crt"
+          echo "key=${signing_dir}/developer.key" >> "${GITHUB_OUTPUT}"
+          echo "cert=${signing_dir}/developer.crt" >> "${GITHUB_OUTPUT}"
+
+      - name: Build signed FPK packages
+        env:
+          SIGNING_KEY: ${{ steps.fpk_signing.outputs.key }}
+          SIGNING_CERT: ${{ steps.fpk_signing.outputs.cert }}
+        run: node scripts/build/build-fpk-all.mjs --key "${SIGNING_KEY}" --cert "${SIGNING_CERT}" --require-signature
 
       - name: Verify FPK artifacts
         env:
           VERSION: ${{ steps.release_files.outputs.version }}
+          MOTRIX_REQUIRE_FPK_SIGNATURE: '1'
         run: |
           set -euo pipefail
           test -f "packaging/fnos/dist/motrix_${VERSION}_x86.fpk"
@@ -132,6 +175,7 @@ jobs:
             packaging/fnos/dist/SHA256SUMS.txt
 
       - name: Commit release files and tag
+        if: ${{ !inputs.build_only }}
         env:
           VERSION: ${{ steps.release_files.outputs.version }}
           RELEASE_TAG: ${{ steps.release_files.outputs.tag }}
@@ -200,9 +244,25 @@ jobs:
             packaging/fnos/dist/*.spdx.json
             packaging/fnos/dist/SHA256SUMS.txt
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ inputs.build_only && 7 || 1 }}
+
+      - name: Summarize build verification
+        if: ${{ inputs.build_only }}
+        env:
+          VERSION: ${{ steps.release_files.outputs.version }}
+        run: |
+          {
+            echo "## 签名 FPK 构建验收"
+            echo
+            echo "- 版本：${VERSION}"
+            echo "- 源提交：$(git rev-parse HEAD)"
+            echo "- 两个 FPK、SBOM、SHA256SUMS 和构建证明已生成。"
+            echo "- 请从本次运行的 Artifacts 下载并完成开发者中心上传与 fnOS 安装验收。"
+            echo "- 本次运行未创建或修改 tag / Release。"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Create or update GitHub Release
+        if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release_files.outputs.tag }}
@@ -246,6 +306,7 @@ jobs:
           fi
 
       - name: Close obsolete release PR
+        if: ${{ !inputs.build_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release_files.outputs.version }}
