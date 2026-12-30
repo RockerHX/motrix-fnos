@@ -55,6 +55,16 @@ function validateArtifact({ file, platform, machine }, extractionRoot) {
   mkdirSync(packageRoot, { recursive: true });
   execFileSync('tar', ['-xzf', file, '-C', packageRoot]);
 
+  if (process.env.MOTRIX_REQUIRE_FPK_SIGNATURE === '1') {
+    for (const relativePath of [
+      'META-INF/signature.json',
+      'META-INF/checksums.json',
+      'META-INF/developer.crt',
+    ]) {
+      assertRegularFile(packageRoot, relativePath);
+    }
+  }
+
   for (const relativePath of [
     'manifest',
     'MotrixFNOS.sc',

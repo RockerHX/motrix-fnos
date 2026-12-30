@@ -108,12 +108,36 @@ jobs:
           cargo zigbuild --help >/dev/null
           command -v python-zig
 
-      - name: Build FPK packages
-        run: pnpm run build:fpk:artifacts
+      - name: Prepare FPK signing materials
+        id: fpk_signing
+        env:
+          FNOS_DEVELOPER_KEY_B64: ${{ secrets.FNOS_DEVELOPER_KEY_B64 }}
+          FNOS_DEVELOPER_CERT_B64: ${{ secrets.FNOS_DEVELOPER_CERT_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FNOS_DEVELOPER_KEY_B64}" ] || [ -z "${FNOS_DEVELOPER_CERT_B64}" ]; then
+            echo "缺少 FNOS_DEVELOPER_KEY_B64 或 FNOS_DEVELOPER_CERT_B64 仓库 Secret，不能生成正式签名包。" >&2
+            exit 1
+          fi
+          signing_dir="${RUNNER_TEMP}/fnos-signing"
+          install -d -m 700 "${signing_dir}"
+          printf '%s' "${FNOS_DEVELOPER_KEY_B64}" | base64 --decode > "${signing_dir}/developer.key"
+          printf '%s' "${FNOS_DEVELOPER_CERT_B64}" | base64 --decode > "${signing_dir}/developer.crt"
+          chmod 600 "${signing_dir}/developer.key"
+          chmod 644 "${signing_dir}/developer.crt"
+          echo "key=${signing_dir}/developer.key" >> "${GITHUB_OUTPUT}"
+          echo "cert=${signing_dir}/developer.crt" >> "${GITHUB_OUTPUT}"
+
+      - name: Build signed FPK packages
+        env:
+          SIGNING_KEY: ${{ steps.fpk_signing.outputs.key }}
+          SIGNING_CERT: ${{ steps.fpk_signing.outputs.cert }}
+        run: node scripts/build/build-fpk-all.mjs --key "${SIGNING_KEY}" --cert "${SIGNING_CERT}" --require-signature
 
       - name: Verify FPK artifacts
         env:
           VERSION: ${{ steps.release_files.outputs.version }}
+          MOTRIX_REQUIRE_FPK_SIGNATURE: '1'
         run: |
           set -euo pipefail
           test -f "packaging/fnos/dist/motrix_${VERSION}_x86.fpk"

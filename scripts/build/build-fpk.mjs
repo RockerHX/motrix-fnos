@@ -29,6 +29,9 @@ const sidecarTarget = buildTarget;
 const prepareOnly = process.argv.includes('--prepare-only');
 const keepDist = process.argv.includes('--keep-dist');
 const reuseWebUi = process.argv.includes('--reuse-web-ui');
+const requireSignature = process.argv.includes('--require-signature');
+const signingKey = readOption('--key') ?? process.env.FNOS_DEVELOPER_KEY;
+const signingCert = readOption('--cert') ?? process.env.FNOS_DEVELOPER_CERT;
 const servicePort = readOption('--service-port') ?? '17080';
 const lanJsonRpcPort = '17082';
 const minimumFnosVersion = '1.2.0401';
@@ -67,10 +70,19 @@ const fnpack = ensureFnpack(env);
 reportCommandProgress('执行 fnpack 打包');
 const stagedPackagePath = path.join(stageDir, `${stageManifest.appname}.fpk`);
 rmSync(stagedPackagePath, { force: true });
-const buildOutput = runAndCapture(fnpack, ['build', '--directory', stageDir], env, stageDir);
+if (Boolean(signingKey) !== Boolean(signingCert)) {
+  fail('签名需要同时提供 --key 和 --cert，或同时设置 FNOS_DEVELOPER_KEY 与 FNOS_DEVELOPER_CERT');
+}
+if (requireSignature && (!signingKey || !signingCert)) {
+  fail('正式签名构建必须提供 --key 和 --cert');
+}
+const fnpackArgs = ['build', '--directory', stageDir];
+if (signingKey && signingCert) fnpackArgs.push('--key', signingKey, '--cert', signingCert);
+const buildOutput = runAndCapture(fnpack, fnpackArgs, env, stageDir);
 if (buildOutput.includes('Packing failed')) {
   fail('fnpack 输出包含 "Packing failed"，已中止打包流程');
 }
+if (requireSignature) assertSignedFpk(stagedPackagePath);
 moveOutputFile(stageDir);
 
 function removeGitKeepFiles(dir) {
@@ -324,7 +336,7 @@ function ensureFnpack(env) {
   if (direct) return direct;
   if (which('fnpack', env)) return 'fnpack';
 
-  const version = '1.2.1';
+  const version = '1.3.4';
   const hostOs = process.platform === 'darwin' ? 'darwin' : 'linux';
   const hostArch = process.arch === 'arm64' ? 'arm64' : 'amd64';
   const cacheDir = path.join(os.tmpdir(), 'motrix-fnos-fnpack');
@@ -356,7 +368,7 @@ function moveOutputFile(dir) {
 }
 
 function injectPackageRootFiles(fpkPath, portConfigPath) {
-  // fnpack 1.2.1 不会稳定保留 MotrixFNOS.sc 到包根，因此在产物生成后重新封包；升级 fnpack 时需重新验证这一兼容步骤。
+  // fnpack 1.3.4 omits MotrixFNOS.sc; keep the platform-required root file after fnpack creates its signature.
   const workDir = mkdtempSync(path.join(os.tmpdir(), 'motrix-fnos-fpk-'));
   try {
     run('tar', ['-xzf', fpkPath, '-C', workDir], env);
@@ -365,6 +377,17 @@ function injectPackageRootFiles(fpkPath, portConfigPath) {
     run('tar', ['-czf', fpkPath, ...entries], env, workDir);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+function assertSignedFpk(fpkPath) {
+  if (!existsSync(fpkPath)) fail(`fnpack 未生成预期产物：${fpkPath}`);
+  const result = spawnSync('tar', ['-tzf', fpkPath], { encoding: 'utf8' });
+  if (result.status !== 0) fail(`无法检查签名 FPK：${result.stderr || result.status}`);
+  for (const entry of ['META-INF/signature.json', 'META-INF/checksums.json', 'META-INF/developer.crt']) {
+    if (!result.stdout.split(/\r?\n/).some((name) => name.replace(/^\.\//, '') === entry)) {
+      fail(`签名 FPK 缺少 ${entry}；请确认 fnpack 证书有效并重新打包`);
+    }
   }
 }
 

@@ -124,8 +124,8 @@ GitHub `Verify` 只缓存 pnpm store 和 Cargo registry，不缓存 `server/targ
 
 ### 本地构建
 
-1. 安装 Rust/rustup、两个 Linux GNU target、`cargo-zigbuild` 和 Zig。完整打包需 `fnpack`，未找到时脚本下载已验证的 `1.2.1`。
-2. 普通完整打包执行 `pnpm run build:fpk`；发布前需扩展验证时用 `build:fpk:release`。只预检用 `build:fpk:prepare`，它仍会完整编译，不是轻量 lint。
+1. 安装 Rust/rustup、两个 Linux GNU target、`cargo-zigbuild` 和 Zig。完整打包需支持签名的 `fnpack` 1.3.4，未找到时脚本下载该官方版本。证书申请、导入和保管按[飞牛应用签名文档](https://developer.fnnas.com/docs/quick-started/app-signing/)执行；私钥只能保存在仓库外的受限目录。
+2. 普通完整打包执行 `pnpm run build:fpk`；需要正式签名时执行 `pnpm run build:fpk -- --key <developer.key路径> --cert <developer.crt路径> --require-signature`。也可先用 `fnpack cert import` 导入证书，再按官方行为构建。发布前需扩展验证时用 `pnpm run build:fpk:release -- --key <developer.key路径> --cert <developer.crt路径> --require-signature`。只预检用 `build:fpk:prepare`，它仍会完整编译，不是轻量 lint。
 3. 检查 `packaging/fnos/.stage/x86/`、`.stage/arm/` 的 manifest、`MotrixFNOS.sc`、`app/ui/config`、生命周期脚本和二进制架构；两个 `app/data/` 都应为空。
 4. 最终产物为 `packaging/fnos/dist/motrix_<version>_x86.fpk` 和 `motrix_<version>_arm.fpk`。x86_64 / ARM64 设备分别安装匹配包，不能交叉替代验收。
 
@@ -148,6 +148,8 @@ Release 使用 Thin LTO，并保留单编译单元以控制二进制体积。构
 先完成 `feature -> develop -> main` 的测试与发布验收，再从验收后的 main 打开 **Actions → Release FPK → Run workflow → 输入 x.y.z**。
 
 workflow 在同一次运行内准备 CHANGELOG 和版本、更新 Cargo.lock、构建并解包双架构 FPK、生成 SPDX SBOM 与 SHA256SUMS、生成 provenance/attestation、提交中文版本记录、建立 `v<x.y.z>` tag 并发布 Release，不依赖另一个 tag workflow 或自动批准 PR。
+
+Release 需要在 GitHub 仓库 Actions Secrets 配置 `FNOS_DEVELOPER_KEY_B64` 和 `FNOS_DEVELOPER_CERT_B64`：分别为 `developer.key`、`developer.crt` 文件内容的 Base64。私钥不进仓库；workflow 仅在 runner 临时目录落盘、限制权限，打包时显式传给 fnpack。没有这两个 Secret 时正式发布会失败关闭。构建要求 FPK 含 `META-INF/signature.json`、`META-INF/checksums.json` 和 `META-INF/developer.crt`，并在验证步骤再次检查。fnpack 1.3.4 不会将项目需要的 `MotrixFNOS.sc` 放入 FPK，脚本在 fnpack 签名后补入该根文件；开发者中心对“签名包 + 额外 MotrixFNOS.sc”的组合验收尚待实测，不能仅凭本地签名元数据断言平台接受。
 
 - Release 不重复源码或扩展测试，须有同一业务源码的 verify 证据；本地完整打包仍按上方命令执行源码验证。
 - 发布白名单为 `CHANGELOG.md`、`package.json`、`server/Cargo.toml`、`server/Cargo.lock`、`packaging/fnos/manifest.template`、`packaging/fnos/app/ui/config`，出现其他改动立即中止。自动版本提交和内部推送使用 `--no-verify`，防止重复 hooks。
@@ -219,7 +221,7 @@ prepare 拒绝无关脏工作区，目标必须是更高正式版本；复用现
 
 - 2026-11-12 授权目录空格兼容：按[官方共享授权 API](https://developer.fnnas.com/api/authorization/shared-access/)查询完整路径列表；[Issue #41](https://github.com/RockerHX/motrix-fnos/issues/41) 在 fnOS 1.2.1010、x86_64 上反馈含空格目录刷新失败，原校验函数与 HTTP handler 回归可复现。修复后的本地回归覆盖接口刷新、快照读写、默认目录、下载目录授权与创建，以及非法输入保留旧快照；路径规则见 [存储目录契约](api-contract.md#49-存储目录)，fnOS 实际授权与下载仍待实机验收。
 - [Manifest](https://developer.fnnas.com/docs/core-concepts/manifest/) 文档列 `platform=x86|arm|all`、最低系统版本和单个 service_port，没有文档化 `arch`。现保留 x86 stage 的 `arch=x86_64`，不可仅凭文档未写就删。
-- [应用框架](https://developer.fnnas.com/docs/core-concepts/framework/)和 [fnpack](https://developer.fnnas.com/docs/cli/fnpack/)：本地 fnpack 1.2.1 最小工程验证缺 `cmd/main`、install/upgrade/uninstall 脚本会失败，缺 config_init/config_callback 仍可打包；`Packing failed` 可能退出码为 0，须同时校验日志和产物。升级 fnpack 时重验必需脚本、退出码、`--directory` 输出位置和 arch 字段。
+- [应用签名](https://developer.fnnas.com/docs/quick-started/app-signing/)与 [fnpack](https://developer.fnnas.com/docs/cli/fnpack/)：正式提交要求当前开发者有效证书签名；fnpack 1.3.4 文档支持 `cert import/status`、`build --key/--cert`，签名产物包含 `META-INF/signature.json`、`checksums.json` 和开发者证书。`--nosign` 仅用于本地调试。原 fnpack 1.2.1 最小工程验证缺 `cmd/main`、install/upgrade/uninstall 脚本会失败，缺 config_init/config_callback 仍可打包；`Packing failed` 可能退出码为 0，须同时校验日志和产物。实测 fnpack 1.3.4 签名输出仍遗漏项目所需的根目录 `MotrixFNOS.sc`，构建脚本会签名后补入；此组合的开发者中心验收及签名校验行为待实机验证。
 - [应用入口](https://developer.fnnas.com/docs/core-concepts/app-entry/)及 Lucky 2.27.2 解包提供 Application 身份布局依据；端口入口已有 2026-07-14 ARM 实证。统一网关曾出现 Socket 直连 200、fnOS 入口 `404 9`，因此不直接替换正式拓扑。
 - manifest 只描述单服务端口；`.sc` 多端口格式参考 [conversun/fnos-apps](https://github.com/conversun/fnos-apps) 的 AdGuardHome（3080/tcp、53/tcp、53/udp）和 Forgejo（3005/tcp、2223/tcp）声明实践，正式包防火墙、真实 LAN 对端和卸载清理仍须设备验收。
 - [图标规范](https://developer.fnnas.com/docs/core-concepts/icon/)与本项目的高清交付约定分开理解，见上方身份与图标。
