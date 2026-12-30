@@ -5,7 +5,12 @@ set -eu
 . "$(dirname -- "$0")/common.sh"
 
 pid=$(read_pid || true)
-if [ -n "${pid}" ] && is_managed_server_instance "${pid}"; then
+if [ -z "${pid}" ] || ! is_managed_server_instance "${pid}"; then
+  discovered_pids=$(find_managed_server_pids)
+  pid=$(printf '%s\n' "${discovered_pids}" | sed -n '1p')
+fi
+
+if [ -n "${pid}" ] && is_owned_server_instance "${pid}"; then
   if readiness_request; then
     ui_message "motrix-fnos-server 运行中且服务就绪，PID ${pid}" "motrix-fnos-server is running and ready, PID ${pid}"
     exit 0

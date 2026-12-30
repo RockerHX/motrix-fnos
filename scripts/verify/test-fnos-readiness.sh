@@ -132,9 +132,10 @@ readiness_request
 
 test ! -e "${RUNTIME_DIR}"
 test ! -e "${LOG_DIR}"
+printf '%s\n' "200" > "${READY_STATUS_FILE}"
 run_script "$(dirname -- "$0")/../../packaging/fnos/cmd/status"
-test "${script_status}" -eq 3
-grep -q "未运行" "${OUTPUT_FILE}"
+test "${script_status}" -eq 0
+grep -q "运行中且服务就绪" "${OUTPUT_FILE}"
 test ! -e "${RUNTIME_DIR}"
 test ! -e "${LOG_DIR}"
 
@@ -174,10 +175,17 @@ rm "${PROC_FIXTURE}/$$/exe"
 ln -s "${SERVER_FIXTURE}" "${PROC_FIXTURE}/$$/exe"
 rm "${PID_START_FILE}"
 assert_status_keeps_data_tree_unchanged run_script "$(dirname -- "$0")/../../packaging/fnos/cmd/status"
-test "${script_status}" -eq 3
-grep -q "未运行" "${OUTPUT_FILE}"
+test "${script_status}" -eq 1
+grep -q "进程运行但服务未就绪" "${OUTPUT_FILE}"
 test -e "${PID_FILE}"
 test ! -e "${PID_START_FILE}"
+
+rm "${PID_FILE}"
+printf '%s\n' "200" > "${READY_STATUS_FILE}"
+assert_status_keeps_data_tree_unchanged run_script "$(dirname -- "$0")/../../packaging/fnos/cmd/status"
+test "${script_status}" -eq 0
+grep -q "运行中且服务就绪" "${OUTPUT_FILE}"
+printf '%s\n' "503" > "${READY_STATUS_FILE}"
 sleep 30 &
 ORPHAN_PID=$!
 mkdir -p "${PROC_FIXTURE}/${ORPHAN_PID}"

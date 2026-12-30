@@ -174,21 +174,36 @@ export MOTRIX_FNOS_TEST_READY_FILE="${READY_FILE}"
 SERVER_PID=$(spawn_signal_ignoring_process "${READY_FILE}")
 write_proc_fixture "${SERVER_PID}" "${SERVER_FIXTURE}" "7171"
 printf '%s\n' "${SERVER_PID}" > "${PID_FILE}"
-if "$(dirname -- "$0")/../../packaging/fnos/cmd/stop" > "${TEST_ROOT}/missing-start-output" 2>&1; then
-  echo "缺少启动时间时 stop 必须失败关闭" >&2
+"$(dirname -- "$0")/../../packaging/fnos/cmd/stop" > "${TEST_ROOT}/missing-start-output" 2>&1
+if kill -0 "${SERVER_PID}" 2>/dev/null; then
+  echo "缺少启动时间时 stop 应按 UID 和可执行文件核实归属并停止进程" >&2
   exit 1
 fi
-if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-  echo "缺少启动时间时 stop 不得终止进程" >&2
-  exit 1
-fi
-test -e "${PID_FILE}"
-if TRIM_TEMP_LOGFILE="${UNINSTALL_LOG}" "$(dirname -- "$0")/../../packaging/fnos/cmd/uninstall_init"; then
-  echo "stop 失败时 uninstall_init 必须拒绝继续" >&2
-  exit 1
-fi
-grep -q "拒绝继续卸载" "${UNINSTALL_LOG}"
+wait "${SERVER_PID}" 2>/dev/null || true
+SERVER_PID=""
+test ! -e "${PID_FILE}"
+test ! -e "${PID_START_FILE}"
 
+rm -f "${READY_FILE}"
+export MOTRIX_FNOS_TEST_READY_FILE="${READY_FILE}"
+SERVER_PID=$(spawn_signal_ignoring_process "${READY_FILE}")
+write_proc_fixture "${SERVER_PID}" "${SERVER_FIXTURE}" "8181"
+"$(dirname -- "$0")/../../packaging/fnos/cmd/stop" > "${TEST_ROOT}/missing-pid-output" 2>&1
+if kill -0 "${SERVER_PID}" 2>/dev/null; then
+  echo "PID 记录丢失时 stop 应扫描并停止归属于本应用的实例" >&2
+  exit 1
+fi
+wait "${SERVER_PID}" 2>/dev/null || true
+SERVER_PID=""
+test ! -e "${PID_FILE}"
+test ! -e "${PID_START_FILE}"
+
+rm -f "${READY_FILE}"
+export MOTRIX_FNOS_TEST_READY_FILE="${READY_FILE}"
+SERVER_PID=$(spawn_signal_ignoring_process "${READY_FILE}")
+write_proc_fixture "${SERVER_PID}" "${SERVER_FIXTURE}" "7171"
+printf '%s\n' "${SERVER_PID}" > "${PID_FILE}"
+printf '%s\n' "7171" > "${PID_START_FILE}"
 mkdir -p "${TRIM_PKGVAR}/keep"
 printf '%s\n' "keep" > "${TRIM_PKGVAR}/keep/value"
 printf '%s\n' "7171" > "${PID_START_FILE}"
