@@ -6,7 +6,7 @@
       "type": "iframe",
       "protocol": "http",
       "port": "17080",
-      "url": "/?v=2.0.9",
+      "url": "/?v=2.0.10",
       "allUsers": false,
       "control": {
         "accessPerm": "editable",

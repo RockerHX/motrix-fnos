@@ -1,5 +1,5 @@
 appname               = motrix
-version               = 2.0.9
+version               = 2.0.10
 display_name          = Motrix
 desc                  = "${common.desc}"
 source                = thirdparty
