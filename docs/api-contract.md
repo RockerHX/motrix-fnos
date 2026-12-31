@@ -27,13 +27,15 @@
 | 环境变量 | 作用 | 默认值 |
 | --- | --- | --- |
 | `MOTRIX_FNOS_APP_DATA_DIR` | server 数据目录 | 用户本地数据目录下的 `motrix-fnos` |
-| `MOTRIX_FNOS_HTTP_ADDR` | 管理 IPv4 监听地址；IPv4 通配地址会额外监听同端口 IPv6 | `0.0.0.0:17080` |
+| `MOTRIX_FNOS_HTTP_ADDR` | 管理 IPv4 监听地址；IPv4 通配地址仅在 Web 管理安全设置启用时额外监听同端口公网 IPv6 | `0.0.0.0:17080` |
 | `MOTRIX_FNOS_JSONRPC_ADDR` | JSON-RPC 专用监听地址 | `127.0.0.1:17081` |
 | `MOTRIX_FNOS_LAN_JSONRPC_ADDR` | 局域网 JSON-RPC 监听地址 | `0.0.0.0:17082` |
 | `MOTRIX_FNOS_ARIA2_PATH` | Aria2 可执行文件路径 | 打包路径优先，仓库调试路径兜底 |
 | `MOTRIX_FNOS_ACCESSIBLE_PATHS_FILE` | fnOS 已授权目录快照文件 | `MOTRIX_FNOS_APP_DATA_DIR/accessible-paths.json` |
 | `TRIM_API_TOKEN` | fnOS 为已声明 Scope 的 FPK 进程注入的开放 API Token，只按请求读取 | 无；缺失时保留最后一次官方 API 快照 |
 | `MOTRIX_TRUSTED_PROXY_IPS` | 可信反向代理的直接对端 IP，逗号分隔 | 空，不读取代理来源 Header |
+
+`17080/TCP` 的公网 IPv6 管理监听默认关闭。管理员可在设置 → Web 管理安全中开启；开启后，NAS 所有可达的公网 IPv6 地址都能连接管理服务，仍须使用 Motrix 密码和 JWT。修改后需重启应用生效。该选项不改变 JSON-RPC 远程推送入口。
 
 `MOTRIX_FNOS_ACCESSIBLE_PATHS_FILE` 只保存 Rust server 通过官方 API 确认的授权目录快照；正式包不再读取 `TRIM_DATA_ACCESSIBLE_PATHS` 或从应用设置回写旧快照。
 
@@ -544,6 +546,7 @@ JWT 鉴权失败响应包含稳定的 `code` 和同值的 `reason`，用于排�
 | --- | --- | --- | --- |
 | `GET` | `/api/settings` | - | `AppConfig` |
 | `PUT` | `/api/settings` | `AppConfig` | `UpdateSettingsResponse`（兼容扁平 `AppConfig` 字段，附带可选 `runtimeApply`） |
+| `PUT` | `/api/settings/public-ipv6-management` | `{ enabled: boolean }` | `AppConfig` |
 | `GET` | `/api/settings/jsonrpc-token` | - | `JsonRpcTokenStatus` |
 | `PUT` | `/api/settings/jsonrpc-token` | `UpdateJsonRpcTokenRequest` | `JsonRpcTokenStatus` |
 | `GET` | `/api/settings/lan-jsonrpc` | - | `LanJsonRpcStatus` |
@@ -557,6 +560,7 @@ JWT 鉴权失败响应包含稳定的 `code` 和同值的 `reason`，用于排�
 
 - `GET /api/settings` 在没有已保存配置时，会从 `/api/storage/accessible-paths` 对应授权目录中选择默认下载目录：优先选择包含 `/data` 或以 `data` 结尾的目录，其次选择第一个授权目录；授权目录为空时才回退到 server 应用数据目录。
 - `PUT /api/settings` 的 `defaultDownloadDir` 必须来自已授权目录；授权目录为空时只允许使用 server 应用数据目录。未授权目录返回 `400 Bad Request`，错误码为 `settings_save_failed`。
+- `publicIpv6ManagementEnabled` 默认 `false`；缺失的旧配置按关闭处理。`PUT /api/settings/public-ipv6-management` 只保存此设置，不应用 Aria2 下载配置；需重启应用后改变 `17080` 的 IPv6 监听状态。
 - `maxConcurrentDownloads` 默认值为 `5`，服务端规范化范围为 `1..=128`；`0` 会规范化为 `1`，超过 `128` 会规范化为 `128`。该限制由服务端执行，前端范围只是输入提示。
 - 下载调优统一为 `httpMaxConnections`（默认 `1`，整数 `1..=64`）、`connectTimeout`（默认 `60` 秒，规范化为 `1..=300`）和 `maxTries`（默认 `5`，规范化为 `1..=10`）。非法 HTTP 连接上限返回 `400 settings_connections_invalid`。
 - 调优字段保存后会与限速和并发一起通过 `aria2.changeGlobalOption` 应用；Aria2 未运行时不会因设置操作启动，并会在下一次受控启动、session 恢复前应用已保存的规范化配置。旧客户端省略这些新增字段时按上述默认值保存。

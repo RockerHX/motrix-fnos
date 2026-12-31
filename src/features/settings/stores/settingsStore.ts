@@ -5,7 +5,7 @@ import {
   getDisplayAccessiblePaths,
   refreshAccessiblePaths as refreshAccessiblePathsFromApi,
 } from "../../../services/storage";
-import { getAppConfig, saveAppConfig } from "../../../services/settings";
+import { getAppConfig, saveAppConfig, updatePublicIpv6Management as updatePublicIpv6ManagementFromApi } from "../../../services/settings";
 import { language, normalizeLanguagePreference, saveLocalLanguagePreference, setLanguage, t, type AppLanguage } from "../../../i18n";
 import { getErrorMessage } from "../../../app/utils/errors";
 import type { AppConfig } from "../../../types/settings";
@@ -43,6 +43,16 @@ export const useSettingsStore = defineStore("settings", () => {
       config.value.language = normalizeLanguagePreference(config.value.language);
       setLanguage(config.value.language);
       saveLocalLanguagePreference(config.value.language);
+      return config.value;
+    } finally {
+      isSaving.value = false;
+    }
+  }
+
+  async function updatePublicIpv6Management(enabled: boolean) {
+    isSaving.value = true;
+    try {
+      config.value = await updatePublicIpv6ManagementFromApi(enabled);
       return config.value;
     } finally {
       isSaving.value = false;
@@ -128,6 +138,7 @@ export const useSettingsStore = defineStore("settings", () => {
     refreshAccessiblePaths,
     loadDisplayAccessiblePaths,
     saveConfig,
+    updatePublicIpv6Management,
     clearSensitiveState,
   };
 });

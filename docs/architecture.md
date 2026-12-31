@@ -19,13 +19,13 @@ Motrix 是交付为 `.fpk` 的 fnOS 下载管理应用，维护主线为 `server
 ```text
 fnOS FPK 生命周期脚本
   └─ Rust server（共享业务状态、SQLite 和退出信号）
-       ├─ 管理入口：Web UI / HTTP API / SSE，IPv4 + IPv6
+       ├─ 管理入口：Web UI / HTTP API / SSE，IPv4；公网 IPv6 由设置显式启用，默认关闭
        ├─ 回环 RPC：仅 /jsonrpc，供 NAS 本机反向代理
        ├─ 局域网 RPC：仅 /jsonrpc，独立 Token 和真实来源限制
        └─ Aria2 Next sidecar：由生命周期协调器统一管理
 ```
 
-三类入口不得混用凭据；默认地址、来源策略、配额和失败响应统一见 [接口运行约定](api-contract.md#1-运行时约定)。局域网 RPC 端口占用允许明确降级，其他地址绑定失败须整体启动失败，不留下半可用服务。
+三类入口不得混用凭据；默认地址、来源策略、配额和失败响应统一见 [接口运行约定](api-contract.md#1-运行时约定)。17080 公网 IPv6 管理监听默认关闭，由 Web 管理安全设置显式启用。局域网 RPC 端口占用允许明确降级，其他地址绑定失败须整体启动失败，不留下半可用服务。
 
 正式包使用端口入口；独立 Probe 不属于正式拓扑。FPK 身份、双架构构建和平台依据见 [维护手册](maintenance.md#打包与发布)。
 

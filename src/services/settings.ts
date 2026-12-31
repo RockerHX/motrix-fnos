@@ -20,5 +20,10 @@ export function saveAppConfig(payload: AppConfig): Promise<AppConfig> {
     downloadLimit: payload.downloadLimit,
     uploadLimit: payload.uploadLimit,
     language: payload.language,
+    publicIpv6ManagementEnabled: payload.publicIpv6ManagementEnabled ?? false,
   });
+}
+
+export function updatePublicIpv6Management(enabled: boolean): Promise<AppConfig> {
+  return httpPut<AppConfig>("/api/settings/public-ipv6-management", { enabled });
 }

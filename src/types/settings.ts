@@ -19,6 +19,7 @@ export interface AppConfig {
   downloadLimit: number;
   uploadLimit: number;
   language: AppLanguagePreference;
+  publicIpv6ManagementEnabled?: boolean;
   runtimeApply?: RuntimeApplyStatus;
 }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { httpGet, httpPut } from "./http";
-import { getAppConfig, saveAppConfig } from "./settings";
+import { getAppConfig, saveAppConfig, updatePublicIpv6Management } from "./settings";
 
 vi.mock("./http", () => ({ httpGet: vi.fn(), httpPut: vi.fn() }));
 
@@ -18,6 +18,7 @@ describe("settings service", () => {
       downloadLimit: 0,
       uploadLimit: 0,
       language: "zh-CN",
+      publicIpv6ManagementEnabled: false,
       jsonRpcToken: "legacy-secret",
     } as never);
 
@@ -31,6 +32,7 @@ describe("settings service", () => {
       downloadLimit: 0,
       uploadLimit: 0,
       language: "zh-CN",
+      publicIpv6ManagementEnabled: false,
     });
     expect(JSON.stringify(vi.mocked(httpPut).mock.calls)).not.toContain("legacy-secret");
   });
@@ -53,6 +55,7 @@ describe("settings service", () => {
       downloadLimit: 0,
       uploadLimit: 0,
       language: "zh-CN",
+      publicIpv6ManagementEnabled: false,
     });
   });
 
@@ -76,5 +79,11 @@ describe("settings service", () => {
         language: "zh-CN",
       }),
     ).resolves.toEqual(response);
+  });
+
+  it("updates only the public IPv6 management setting", () => {
+    updatePublicIpv6Management(true);
+
+    expect(httpPut).toHaveBeenCalledWith("/api/settings/public-ipv6-management", { enabled: true });
   });
 });
