@@ -79,6 +79,56 @@
   gap: 12px;
 }
 
+.settings-public-ipv6-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--app-color-border-subtle);
+  border-radius: var(--app-radius-md);
+  background: var(--app-color-card-overlay);
+}
+
+.settings-public-ipv6-row,
+.settings-public-ipv6-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-public-ipv6-copy {
+  min-width: 0;
+}
+
+.settings-public-ipv6-copy h3,
+.settings-public-ipv6-copy p {
+  margin: 0;
+}
+
+.settings-public-ipv6-copy h3 {
+  color: var(--app-text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.settings-public-ipv6-copy p {
+  margin-top: 4px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-public-ipv6-footer :deep(.n-text) {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-public-ipv6-footer :deep(.n-button) {
+  flex: 0 0 auto;
+}
+
 .settings-section-description,
 .settings-save-note {
   margin: 0;
@@ -449,6 +499,19 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .settings-public-ipv6-row {
+    align-items: flex-start;
+  }
+
+  .settings-public-ipv6-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-public-ipv6-footer :deep(.n-button) {
+    align-self: flex-end;
   }
 
   .settings-preferences-fields :deep(.n-form-item) {

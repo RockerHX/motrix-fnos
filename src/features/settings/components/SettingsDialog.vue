@@ -7,9 +7,11 @@ import {
   NFormItem,
   NInputNumber,
   NSelect,
+  NSwitch,
   NTabPane,
   NTabs,
   NSpace,
+  NText,
   useMessage,
 } from "naive-ui";
 import AppDialog from "../../../components/ui/AppDialog.vue";
@@ -70,7 +72,9 @@ const form = reactive({
   downloadLimitKb: 0,
   uploadLimitKb: 0,
   language: "auto" as AppConfig["language"],
+  publicIpv6ManagementEnabled: false,
 });
+const savedPublicIpv6ManagementEnabled = ref(false);
 const hostKind = ref<FnosHostKind | null>(null);
 const isDetectingHost = ref(false);
 const isAuthorizing = ref(false);
@@ -250,6 +254,16 @@ async function saveSettings() {
   }
 }
 
+async function savePublicIpv6Management() {
+  try {
+    await settingsStore.updatePublicIpv6Management(form.publicIpv6ManagementEnabled);
+    savedPublicIpv6ManagementEnabled.value = form.publicIpv6ManagementEnabled;
+    message.info(t("settings.publicIpv6Management.restartRequired"));
+  } catch (error) {
+    message.error(getErrorMessage(error, t("settings.failed")));
+  }
+}
+
 function showSaveResult(status: AppConfig["runtimeApply"]) {
   if (status === "applied") {
     message.success(t("settings.runtimeApply.applied"));
@@ -271,6 +285,8 @@ function applyConfig(config: AppConfig) {
   form.downloadLimitKb = bytesToKb(config.downloadLimit);
   form.uploadLimitKb = bytesToKb(config.uploadLimit);
   form.language = config.language;
+  form.publicIpv6ManagementEnabled = config.publicIpv6ManagementEnabled ?? false;
+  savedPublicIpv6ManagementEnabled.value = config.publicIpv6ManagementEnabled ?? false;
   savedLanguage.value = config.language;
 }
 
@@ -284,6 +300,7 @@ function buildPayload(): AppConfig {
     downloadLimit: kbToBytes(form.downloadLimitKb),
     uploadLimit: kbToBytes(form.uploadLimitKb),
     language: form.language,
+    publicIpv6ManagementEnabled: form.publicIpv6ManagementEnabled,
   };
 }
 
@@ -511,6 +528,33 @@ function formatSpeed(value: number) {
         <NTabPane name="security" :tab="t('settings.sections.security')" display-directive="show:lazy">
           <div class="settings-pane-section">
             <p class="settings-section-description">{{ t("settings.sections.securityHelp") }}</p>
+            <section class="settings-public-ipv6-card">
+              <div class="settings-public-ipv6-row">
+                <div class="settings-public-ipv6-copy">
+                  <h3>{{ t("settings.publicIpv6Management.title") }}</h3>
+                  <p>{{ t("settings.publicIpv6Management.description") }}</p>
+                </div>
+                <NSwitch
+                  v-model:value="form.publicIpv6ManagementEnabled"
+                  :aria-label="t('settings.publicIpv6Management.title')"
+                />
+              </div>
+              <NAlert type="warning" :bordered="false">
+                {{ t("settings.publicIpv6Management.warning") }}
+              </NAlert>
+              <div class="settings-public-ipv6-footer">
+                <NText depth="3">{{ t("settings.publicIpv6Management.restartHelp") }}</NText>
+                <NButton
+                  type="primary"
+                  :loading="settingsStore.isSaving"
+                  :disabled="settingsStore.isSaving || form.publicIpv6ManagementEnabled === savedPublicIpv6ManagementEnabled"
+                  data-test="save-public-ipv6-management"
+                  @click="savePublicIpv6Management"
+                >
+                  {{ t("common.save") }}
+                </NButton>
+              </div>
+            </section>
             <WebAuthSettings />
           </div>
         </NTabPane>

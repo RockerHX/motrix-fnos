@@ -11,7 +11,11 @@ vi.mock("../../../services/storage", () => ({
   getDisplayAccessiblePaths: vi.fn(),
   refreshAccessiblePaths: vi.fn(),
 }));
-vi.mock("../../../services/settings", () => ({ getAppConfig: vi.fn(), saveAppConfig: vi.fn() }));
+vi.mock("../../../services/settings", () => ({
+  getAppConfig: vi.fn(),
+  saveAppConfig: vi.fn(),
+  updatePublicIpv6Management: vi.fn(),
+}));
 
 const mockedGetAccessiblePaths = vi.mocked(getAccessiblePaths);
 const mockedRefreshAccessiblePaths = vi.mocked(refreshAccessiblePaths);

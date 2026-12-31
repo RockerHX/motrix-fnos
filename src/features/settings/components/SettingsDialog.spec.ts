@@ -175,6 +175,19 @@ vi.mock("naive-ui", async () => {
           );
       },
     }),
+    NSwitch: defineComponent({
+      name: "NSwitchStub",
+      props: { value: { type: Boolean, default: false } },
+      emits: ["update:value"],
+      setup(props, { emit }) {
+        return () => h("input", {
+          type: "checkbox",
+          checked: props.value,
+          "data-test": "n-switch",
+          onChange: (event: Event) => emit("update:value", (event.target as HTMLInputElement).checked),
+        });
+      },
+    }),
     NTabPane,
     NTabs,
     NSpace: slotStub("n-space"),
@@ -229,8 +242,17 @@ vi.mock("../../../services/settings", () => ({
     downloadLimit: 0,
     uploadLimit: 0,
     language: "zh-CN",
+    publicIpv6ManagementEnabled: false,
   })),
   saveAppConfig: vi.fn(async (payload) => payload),
+  updatePublicIpv6Management: vi.fn(async (enabled) => ({
+    defaultDownloadDir: "/downloads",
+    maxConcurrentDownloads: 5,
+    downloadLimit: 0,
+    uploadLimit: 0,
+    language: "zh-CN",
+    publicIpv6ManagementEnabled: enabled,
+  })),
 }));
 
 vi.mock("../../../services/storage", () => ({
@@ -310,7 +332,7 @@ import SettingsDialog from "./SettingsDialog.vue";
 import { flushPromises, mountWithPinia } from "../../../test/mount";
 import { fnosHost } from "../../../services/fnos";
 import { refreshAccessiblePaths, getAccessiblePaths } from "../../../services/storage";
-import { getAppConfig, saveAppConfig } from "../../../services/settings";
+import { getAppConfig, saveAppConfig, updatePublicIpv6Management } from "../../../services/settings";
 import { language, languagePreference, setHostLanguage, setLanguage } from "../../../i18n";
 import { useTaskStore } from "../../tasks/stores/taskStore";
 
@@ -457,7 +479,7 @@ describe("SettingsDialog", () => {
     expect(wrapper.get(".settings-preferences-tabs").attributes("data-tabs-placement")).toBe("top");
   });
 
-  it.each(["下载代理", "Web 管理安全", "RPC 访问"])("only offers closing for the independently saved %s section", async (section) => {
+  it.each(["下载代理", "RPC 访问"])("only offers closing for the independently saved %s section", async (section) => {
     const { wrapper } = mountWithPinia(SettingsDialog, { props: { show: true } });
     await flushPromises();
     const actions = wrapper.get('[data-test="app-dialog-actions"]');
@@ -469,6 +491,23 @@ describe("SettingsDialog", () => {
 
     expect(saveAppConfig).not.toHaveBeenCalled();
     expect(wrapper.emitted("update:show")).toEqual([[false]]);
+  });
+
+  it("keeps public IPv6 management off by default and saves an explicit opt-in with a restart warning", async () => {
+    const { wrapper } = mountWithPinia(SettingsDialog, { props: { show: true } });
+    await flushPromises();
+    await selectMainSection(wrapper, "Web 管理安全");
+
+    const toggle = wrapper.get('[data-test="n-switch"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.text()).toContain("公网 IPv6 管理监听");
+    expect(wrapper.text()).toContain("互联网用户可能直接访问管理登录页");
+    await toggle.setValue(true);
+    await wrapper.get('[data-test="save-public-ipv6-management"]').trigger("click");
+    await flushPromises();
+
+    expect(updatePublicIpv6Management).toHaveBeenCalledWith(true);
+    expect(message.info).toHaveBeenCalledWith("公网 IPv6 管理监听设置已保存，请重启应用后生效。");
   });
 
   it("previews the selected language immediately and restores it when cancelled", async () => {
