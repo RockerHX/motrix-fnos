@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.10 - 2026-12-31
+
+### Added
+
+- Added an opt-in public IPv6 listener for Web management. It is disabled by default, requires an app restart to take effect, and displays a warning about public exposure.
+
 ## 2.0.9 - 2026-12-30
 
 ### Fixed

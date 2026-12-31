@@ -424,7 +424,7 @@ async fn listener_binding_fails_without_starting_jsonrpc_when_management_port_is
     let jsonrpc_addr = reserve_local_addr().await;
     let runtime = listener_runtime(management_addr, jsonrpc_addr);
 
-    let error = bind_http_listeners(&runtime)
+    let error = bind_http_listeners(&runtime, false)
         .await
         .expect_err("management binding should fail");
 
@@ -446,7 +446,7 @@ async fn listener_binding_releases_management_when_jsonrpc_port_is_occupied() {
         .expect("jsonrpc address should read");
     let runtime = listener_runtime(management_addr, jsonrpc_addr);
 
-    let error = bind_http_listeners(&runtime)
+    let error = bind_http_listeners(&runtime, false)
         .await
         .expect_err("jsonrpc binding should fail");
 
@@ -489,7 +489,7 @@ async fn occupied_lan_jsonrpc_port_keeps_management_and_loopback_available() {
         .await
         .expect("auth should initialize");
     let token = state.auth.service.issue_admin_token(&auth).await.unwrap();
-    let listeners = bind_http_listeners(&runtime)
+    let listeners = bind_http_listeners(&runtime, false)
         .await
         .expect("LAN port conflict should allow startup");
     assert!(listeners.lan_jsonrpc.is_none());
@@ -590,7 +590,7 @@ async fn occupied_lan_jsonrpc_port_keeps_management_and_loopback_available() {
         .await
         .is_ok());
     drop(occupied_lan_jsonrpc);
-    let listeners = bind_http_listeners(&runtime)
+    let listeners = bind_http_listeners(&runtime, false)
         .await
         .expect("released LAN port should bind on restart");
     assert!(listeners.lan_jsonrpc.is_some());
@@ -604,7 +604,7 @@ async fn non_conflict_lan_jsonrpc_bind_error_still_releases_other_ports() {
     let jsonrpc_addr = reserve_local_addr().await;
     let mut runtime = listener_runtime(management_addr, jsonrpc_addr);
     runtime.lan_jsonrpc_addr = "192.0.2.1:17082".parse().unwrap();
-    let error = bind_http_listeners(&runtime)
+    let error = bind_http_listeners(&runtime, false)
         .await
         .expect_err("non-local address must not degrade silently");
     assert!(error.contains("绑定局域网 JSON-RPC 监听地址失败"));
@@ -648,6 +648,19 @@ async fn ipv6_management_listener_rebinds_after_closing_an_accepted_connection()
 }
 
 #[tokio::test]
+async fn wildcard_management_listener_disables_ipv6_by_default() {
+    let runtime = listener_runtime(
+        "0.0.0.0:0".parse().expect("address should parse"),
+        "127.0.0.1:0".parse().expect("address should parse"),
+    );
+    let listeners = bind_http_listeners(&runtime, false)
+        .await
+        .expect("IPv4 management and other listeners should bind");
+
+    assert!(listeners.management_ipv6.is_none());
+}
+
+#[tokio::test]
 async fn wildcard_management_listener_serves_ipv4_and_ipv6() {
     let runtime = listener_runtime(
         "0.0.0.0:0".parse().expect("address should parse"),
@@ -656,7 +669,7 @@ async fn wildcard_management_listener_serves_ipv4_and_ipv6() {
     let state = bootstrap_http_app_state(&runtime)
         .await
         .expect("state should bootstrap");
-    let listeners = bind_http_listeners(&runtime)
+    let listeners = bind_http_listeners(&runtime, true)
         .await
         .expect("listeners should bind");
     state.mark_listeners_ready();
@@ -668,7 +681,7 @@ async fn wildcard_management_listener_serves_ipv4_and_ipv6() {
     let management_ipv6_addr = listeners
         .management_ipv6
         .as_ref()
-        .expect("wildcard management listener should bind IPv6")
+        .expect("enabled wildcard management listener should bind IPv6")
         .local_addr()
         .expect("IPv6 management address should read");
     assert_eq!(management_ipv6_addr.port(), management_port);
@@ -740,7 +753,7 @@ async fn three_listeners_serve_isolated_routes_and_cleanup_once() {
     let state = bootstrap_http_app_state(&runtime)
         .await
         .expect("state should bootstrap");
-    let listeners = bind_http_listeners(&runtime)
+    let listeners = bind_http_listeners(&runtime, false)
         .await
         .expect("listeners should bind");
     state.mark_listeners_ready();

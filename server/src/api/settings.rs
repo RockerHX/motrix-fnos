@@ -7,9 +7,9 @@ use crate::settings::proxy::{
     DownloadProxyStatus,
 };
 use crate::settings::service::{
-    update_app_config, update_lan_json_rpc_config, update_public_rpc_token, AppConfig,
-    AppConfigUpdateError, LanJsonRpcConfig, LanJsonRpcUpdate, LanJsonRpcUpdateError,
-    RuntimeApplyStatus,
+    update_app_config, update_lan_json_rpc_config, update_public_ipv6_management,
+    update_public_rpc_token, AppConfig, AppConfigUpdateError, LanJsonRpcConfig, LanJsonRpcUpdate,
+    LanJsonRpcUpdateError, RuntimeApplyStatus,
 };
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -21,6 +21,10 @@ use std::sync::Arc;
 pub fn routes() -> Router<Arc<HttpAppState>> {
     Router::new()
         .route("/settings", get(get_settings).put(update_settings))
+        .route(
+            "/settings/public-ipv6-management",
+            axum::routing::put(update_ipv6_management),
+        )
         .route(
             "/settings/jsonrpc-token",
             get(get_json_rpc_token).put(update_json_rpc_token),
@@ -51,6 +55,12 @@ pub struct JsonRpcTokenStatus {
 #[derive(Debug, Deserialize)]
 struct UpdateJsonRpcTokenRequest {
     token: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateIpv6ManagementRequest {
+    enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -160,6 +170,16 @@ async fn update_settings(
         config,
         runtime_apply: Some(runtime_apply),
     }))
+}
+
+async fn update_ipv6_management(
+    State(state): State<Arc<HttpAppState>>,
+    ApiJson(payload): ApiJson<UpdateIpv6ManagementRequest>,
+) -> Result<Json<AppConfig>, ApiError> {
+    update_public_ipv6_management(&state, payload.enabled)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::internal("settings_save_failed", error))
 }
 
 async fn get_json_rpc_token(

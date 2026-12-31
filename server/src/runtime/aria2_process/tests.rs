@@ -266,6 +266,7 @@ HTTPServer(("127.0.0.1", port), Handler).serve_forever()
             download_limit: 1024,
             upload_limit: 2048,
             language: "zh-CN".to_string(),
+            public_ipv6_management_enabled: false,
         },
         &default_download_dir,
         std::slice::from_ref(&default_download_dir),

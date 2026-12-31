@@ -76,6 +76,7 @@ fn app_config_uses_defaults_and_round_trips_saved_values() {
                 .expect("default config should load");
             assert_eq!(default_config.default_download_dir, "/app/data");
             assert_eq!(default_config.language, "auto");
+            assert!(!default_config.public_ipv6_management_enabled);
 
             let saved = normalize_app_config(
                 AppConfig {
@@ -87,6 +88,7 @@ fn app_config_uses_defaults_and_round_trips_saved_values() {
                     download_limit: 1024,
                     upload_limit: 2048,
                     language: "en-US".to_string(),
+                    public_ipv6_management_enabled: true,
                 },
                 "/app/data",
             )
@@ -114,6 +116,7 @@ fn app_config_uses_defaults_and_round_trips_saved_values() {
                     download_limit: 1024,
                     upload_limit: 2048,
                     language: "en-US".to_string(),
+                    public_ipv6_management_enabled: true,
                 },
                 "/app/data",
                 &["/tmp/downloads".to_string()],
@@ -133,6 +136,7 @@ fn app_config_uses_defaults_and_round_trips_saved_values() {
             assert_eq!(loaded.download_limit, 1024);
             assert_eq!(loaded.upload_limit, 2048);
             assert_eq!(loaded.language, "en-US");
+            assert!(loaded.public_ipv6_management_enabled);
             for language in ["auto", "zh-CN", "en-US"] {
                 let mut config = loaded.clone();
                 config.language = language.to_string();
@@ -316,6 +320,7 @@ fn app_config_normalizes_download_tuning_bounds() {
             download_limit: 0,
             upload_limit: 0,
             language: "zh-CN".to_string(),
+            public_ipv6_management_enabled: false,
         },
         "/app/data",
     )
@@ -335,6 +340,7 @@ fn app_config_normalizes_download_tuning_bounds() {
             download_limit: 0,
             upload_limit: 0,
             language: "zh-CN".to_string(),
+            public_ipv6_management_enabled: false,
         },
         "/app/data",
     )

@@ -19,6 +19,31 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static LAN_TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[tokio::test]
+async fn public_ipv6_management_update_persists_without_applying_download_settings() {
+    use crate::settings::service::load_app_config_from_pool;
+    let (state, runtime) = lan_test_state("public-ipv6-management").await;
+    state
+        .aria2_lifecycle
+        .set_phase(Aria2LifecyclePhase::Stopping)
+        .unwrap();
+
+    let updated = update_public_ipv6_management(&state, true)
+        .await
+        .expect("IPv6 management setting should save");
+    let persisted = load_app_config_from_pool(
+        &state.core.database.pool,
+        &runtime.app_data_dir.display().to_string(),
+    )
+    .await
+    .expect("updated config should reload");
+
+    assert!(updated.public_ipv6_management_enabled);
+    assert!(persisted.public_ipv6_management_enabled);
+    assert!(state.aria2_runtime_snapshot().is_none());
+    cleanup_test_state(&state, runtime).await;
+}
+
+#[tokio::test]
 async fn concurrent_public_settings_updates_publish_in_database_order_and_keep_failures_private() {
     use crate::settings::service::{load_app_config_from_pool, load_json_rpc_token};
     let (state, runtime) = lan_test_state("concurrent-public-settings").await;
@@ -824,6 +849,7 @@ fn test_app_config() -> AppConfig {
         download_limit: 0,
         upload_limit: 0,
         language: "zh-CN".to_string(),
+        public_ipv6_management_enabled: false,
     }
 }
 

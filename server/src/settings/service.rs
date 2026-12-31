@@ -37,6 +37,8 @@ pub struct AppConfig {
     pub upload_limit: u64,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default)]
+    pub public_ipv6_management_enabled: bool,
 }
 
 impl Default for AppConfig {
@@ -50,6 +52,7 @@ impl Default for AppConfig {
             download_limit: 0,
             upload_limit: 0,
             language: default_language(),
+            public_ipv6_management_enabled: false,
         }
     }
 }
@@ -133,6 +136,36 @@ pub async fn save_json_rpc_token(pool: &SqlitePool, token: &str) -> Result<Strin
     Ok(config.json_rpc_token)
 }
 
+pub(crate) async fn update_public_ipv6_management(
+    state: &HttpAppState,
+    enabled: bool,
+) -> Result<AppConfig, String> {
+    let _update = state.settings_update_lock.lock().await;
+    let mut transaction = state
+        .core
+        .database
+        .pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| format!("启动公网 IPv6 管理设置更新事务失败：{error}"))?;
+    let mut stored = load_stored_app_config(&mut *transaction, "").await?;
+    stored.config.public_ipv6_management_enabled = enabled;
+    set_app_config_value(&mut *transaction, APP_CONFIG_KEY, &stored)
+        .await
+        .map_err(|error| format!("保存公网 IPv6 管理设置失败：{error}"))?;
+    transaction
+        .commit()
+        .await
+        .map_err(|error| format!("提交公网 IPv6 管理设置失败：{error}"))?;
+    let config = stored.public();
+    state.set_app_config(config.clone()).await;
+    state
+        .core
+        .debug_logs
+        .info("settings", "公网 IPv6 管理监听设置已保存");
+    Ok(config)
+}
+
 pub async fn load_lan_json_rpc_config(pool: &SqlitePool) -> Result<LanJsonRpcConfig, String> {
     let config = get_app_config_value(pool, LAN_JSONRPC_CONFIG_KEY)
         .await?
@@ -178,6 +211,7 @@ pub fn normalize_app_config(
         download_limit: config.download_limit,
         upload_limit: config.upload_limit,
         language: normalize_language(&config.language),
+        public_ipv6_management_enabled: config.public_ipv6_management_enabled,
     })
 }
 
