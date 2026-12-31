@@ -598,7 +598,14 @@ pub async fn run_server() -> Result<(), String> {
     let runtime = ServerRuntimeConfig::from_env()?;
     let _process_lock = ServerProcessLock::acquire(&runtime.app_data_dir)?;
     let state = bootstrap_http_app_state(&runtime).await?;
-    let listeners = bind_http_listeners(&runtime).await?;
+    let listeners = bind_http_listeners(
+        &runtime,
+        state
+            .current_app_config()
+            .await
+            .public_ipv6_management_enabled,
+    )
+    .await?;
     state
         .lan_jsonrpc_port_in_use
         .store(listeners.lan_jsonrpc.is_none(), Ordering::Relaxed);
@@ -853,11 +860,16 @@ struct HttpListeners {
     lan_jsonrpc: Option<TcpListener>,
 }
 
-async fn bind_http_listeners(runtime: &ServerRuntimeConfig) -> Result<HttpListeners, String> {
+async fn bind_http_listeners(
+    runtime: &ServerRuntimeConfig,
+    public_ipv6_management_enabled: bool,
+) -> Result<HttpListeners, String> {
     let management = TcpListener::bind(runtime.http_addr)
         .await
         .map_err(|error| format!("绑定管理监听地址失败：{}（{}）", runtime.http_addr, error))?;
-    let management_ipv6 = management_ipv6_port(runtime.http_addr)
+    let management_ipv6 = public_ipv6_management_enabled
+        .then(|| management_ipv6_port(runtime.http_addr))
+        .flatten()
         .map(|_| {
             management
                 .local_addr()
